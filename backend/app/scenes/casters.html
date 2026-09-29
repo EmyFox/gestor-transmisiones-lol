@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>OBS FOX · Casters</title>
+<!--
+  Casters: solo las cámaras de los comentaristas a pantalla completa, con el
+  nombre y el rol debajo de cada una. Reutiliza la configuración de analistas
+  de la mesa (Cabina → Mesa de análisis).
+
+  ?demo=1          datos de ejemplo para revisar el diseño.
+  ?demo=1&uno=1    caso de un único caster con cámara.
+-->
+<link rel="stylesheet" href="base.css" />
+<style>
+  /* Fondo transparente: en OBS lo pone «OBS FOX | Fondo de casters» (blanco)
+     y así se ven las cámaras a través de los huecos del overlay. */
+  .stage { background: transparent; }
+
+  /* ── Cabecera ─────────────────────────────────────────────────────── */
+  .cabecera {
+    position: absolute; top: 10px; left: 0; right: 0; height: 122px;
+    display: flex; align-items: center; gap: 24px; padding: 0 48px;
+  }
+  .cabecera__centro { flex: 1; text-align: center; }
+  .cabecera__centro .etiqueta { justify-content: center; }
+  .cabecera__centro h1 {
+    margin-top: 4px;
+    font-family: var(--fuente-titulo);
+    font-size: 46px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--tinta);
+  }
+  .cabecera__centro h1 em { font-style: normal; color: var(--naranja); }
+  .cabecera__tema {
+    margin-top: 3px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gris);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cabecera__tema b { color: var(--tinta); }
+  .cabecera__lado { text-align: right; min-width: 190px; }
+  .cabecera__lado .reloj { font-family: var(--fuente-titulo); font-size: 34px; }
+  .cabecera__lado .migas { margin-top: 5px; font-size: 11px; }
+  .cabecera__lado .migas .fuente { color: var(--naranja-osc); }
+
+  /* ── Celdas ───────────────────────────────────────────────────────── */
+  .celdas { position: absolute; inset: 0; pointer-events: none; }
+  .c-celda { position: absolute; animation: sube 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .c-celda__hueco { position: absolute; inset: 0; display: grid; place-items: center; }
+  .c-celda--foto .c-celda__hueco { background: var(--blanco); }
+  .c-celda__demo {
+    background: linear-gradient(135deg, #181c2c 0%, #2c3350 100%);
+    color: rgba(255, 255, 255, 0.42);
+    font-family: var(--fuente-titulo);
+    font-size: 30px; letter-spacing: 0.14em; text-transform: uppercase;
+    text-align: center;
+  }
+  .c-celda__demo span { display: block; }
+  .c-celda__demo small { display: block; margin-top: 10px; font-size: 13px; letter-spacing: 0.3em; color: rgba(255, 255, 255, 0.3); }
+  .c-celda__marco { position: absolute; inset: 0; border: 4px solid var(--naranja); }
+  .c-celda--foto .c-celda__marco { border-color: var(--linea-fuerte); }
+  .c-celda__vivo {
+    position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 8px;
+    padding: 7px 13px; background: var(--naranja); color: var(--blanco);
+    font-size: 11px; font-weight: 900; letter-spacing: 0.24em; text-transform: uppercase;
+  }
+  .c-celda__vivo i { width: 8px; height: 8px; border-radius: 50%; background: var(--blanco); animation: pulso 1.6s ease-in-out infinite; }
+  .c-barra {
+    position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--blanco); border: 1px solid var(--linea); border-top: 4px solid var(--naranja);
+    box-shadow: 0 6px 18px rgba(16, 17, 19, 0.06);
+    text-align: center; overflow: hidden;
+  }
+  .c-barra .nombres { font-family: var(--fuente-titulo); font-size: 24px; text-transform: uppercase; letter-spacing: 0.01em; color: var(--tinta); }
+  .c-barra .roles { margin-top: 3px; font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--naranja-osc); }
+  .c-barra--grupo .nombres { font-size: 18px; }
+  .c-barra--foto { border-top-color: var(--linea-fuerte); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="filete filete--arriba"></div>
+
+  <header class="cabecera">
+    <div class="marca entra entra--1" style="min-width:190px"><i></i>ANÁHUAC <em>ESPORTS</em></div>
+    <div class="cabecera__centro entra entra--2">
+      <div class="etiqueta"><i></i> En directo</div>
+      <h1>Casters <em>en vivo</em></h1>
+      <div class="cabecera__tema">Tema: <b id="tema">Rotaciones y control de río</b></div>
+    </div>
+    <div class="cabecera__lado entra entra--2">
+      <div class="reloj" id="reloj">00:00</div>
+      <div class="migas" id="resumen">Casters</div>
+    </div>
+  </header>
+
+  <div class="celdas" id="celdas"></div>
+
+  <div class="cinta">
+    <div>
+      <span>Casters</span><span>Anáhuac Esports</span><span>League of Legends</span><span>Análisis en vivo</span>
+      <span>Casters</span><span>Anáhuac Esports</span><span>League of Legends</span><span>Análisis en vivo</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var demo = p.has('demo');
+  var uno = p.has('uno');
+  var temaForzado = p.get('tema') || '';
+
+  var contenedor = document.getElementById('celdas');
+  var elTema = document.getElementById('tema');
+  var elResumen = document.getElementById('resumen');
+
+  var firma = '';
+
+  function esc(texto) {
+    return String(texto == null ? '' : texto).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function etiquetasFuente(fuente) {
+    var mapa = { 'en vivo': 'En vivo', 'previa': 'Previa', 'manual': 'Manual', 'demo': 'Demo' };
+    return mapa[fuente] || '';
+  }
+
+  function pintar(datos) {
+    var config = datos.config || {};
+    var casters = datos.casters || {};
+    var tiles = casters.tiles || [];
+    var barra = Number(casters.barra) || 64;
+
+    elTema.textContent = temaForzado || config.tema || 'Rotaciones y control de río';
+    var fuente = etiquetasFuente(datos.fuente);
+    var total = tiles.length;
+    elResumen.innerHTML = total + (total === 1 ? ' caster' : ' casters') +
+      (fuente ? ' · <span class="fuente">' + esc(fuente) + '</span>' : '');
+
+    var clave = JSON.stringify([tiles, barra, casters.demo]);
+    if (clave === firma) return;
+    firma = clave;
+
+    contenedor.innerHTML = '';
+    tiles.forEach(function (tile, i) {
+      var esCamara = Boolean(tile.camara);
+      var caja = document.createElement('div');
+      caja.className = 'c-celda ' + (esCamara ? 'c-celda--camara' : 'c-celda--foto');
+      caja.style.cssText = 'left:' + tile.x + 'px;top:' + tile.y + 'px;width:' + tile.w + 'px;height:' + tile.h + 'px;animation-delay:' + (0.12 * i + 0.15) + 's';
+
+      var html = '';
+      if (esCamara) {
+        html += '<div class="c-celda__hueco' + (casters.demo ? ' c-celda__demo' : '') + '">' +
+          (casters.demo ? '<span>Cámara en vivo</span><small>Vista previa del diseño</small>' : '') +
+          '</div>';
+        html += '<div class="c-celda__vivo"><i></i>En cámara</div>';
+      } else {
+        var analista = (tile.analistas || [])[0] || {};
+        var inicial = (analista.nombre || '?').charAt(0).toUpperCase();
+        var tam = Math.max(110, Math.min(Math.round(tile.h * 0.52), Math.round(tile.w * 0.42), 260));
+        html += '<div class="c-celda__hueco">' +
+          '<div class="mascara' + (analista.foto ? '' : ' mascara--vacia') + '" data-forma="' + esc(config.mascara || 'circulo') + '" style="--tam:' + tam + 'px">' +
+            '<div class="mascara__foto">' +
+              (analista.foto ? '<img src="' + esc(analista.foto) + '" alt="" />' : '<span class="mascara__inicial">' + esc(inicial) + '</span>') +
+            '</div>' +
+          '</div>' +
+          '</div>';
+      }
+      html += '<div class="c-celda__marco"></div>';
+      caja.innerHTML = html;
+      contenedor.appendChild(caja);
+
+      var nombres = (tile.analistas || []).map(function (a) { return a.nombre || 'Por definir'; });
+      var roles = (tile.analistas || []).map(function (a) { return a.rol || 'Invitado'; });
+      var barraCaja = document.createElement('div');
+      barraCaja.className = 'c-barra' + (tile.compartida ? ' c-barra--grupo' : '') + (esCamara ? '' : ' c-barra--foto');
+      barraCaja.style.cssText = 'left:' + tile.x + 'px;top:' + (tile.y + tile.h + 1) + 'px;width:' + tile.w + 'px;height:' + barra + 'px;animation: sube 0.9s cubic-bezier(0.22,1,0.36,1) both;animation-delay:' + (0.12 * i + 0.22) + 's';
+      barraCaja.innerHTML = '<div class="nombres">' + esc(nombres.join(' · ')) + '</div>' +
+        (roles.filter(Boolean).length ? '<div class="roles">' + esc(roles.join(' · ')) + '</div>' : '');
+      contenedor.appendChild(barraCaja);
+    });
+  }
+
+  function consultar() {
+    var consulta = '';
+    if (demo) consulta += '?demo=1';
+    if (uno) consulta += (consulta ? '&' : '?') + 'uno=1';
+    fetch('/api/mesa' + consulta, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (datos) { if (datos) pintar(datos); })
+      .catch(function () { /* sin API queda lo último pintado */ });
+  }
+
+  function dos(n) { return String(n).padStart(2, '0'); }
+  var reloj = document.getElementById('reloj');
+  setInterval(function () {
+    var d = new Date();
+    reloj.textContent = dos(d.getHours()) + ':' + dos(d.getMinutes());
+  }, 1000);
+
+  consultar();
+  setInterval(consultar, 5000);
+})();
+</script>
+<script src="cinta.js"></script>
+</body>
+</html>

@@ -1,0 +1,480 @@
+/* Gameplay broadcast pass. Loaded after the legacy scene styles so the
+   light theme remains available while the on-air hierarchy stays consistent. */
+:root {
+  --velo: 0.91;
+  --desenfoque: 5px;
+  --hud-fondo: rgba(6, 10, 17, var(--velo));
+  --hud-fondo-2: rgba(8, 13, 22, calc(var(--velo) + 0.04));
+  --hud-borde: rgba(226, 237, 250, 0.22);
+  --hud-linea: rgba(226, 237, 250, 0.14);
+  --hud-tinta: #f8fafc;
+  --hud-gris: #bdc9d5;
+  --hud-sombra: 0 10px 28px rgba(0, 0, 0, 0.46);
+  --pip-vacio: rgba(215, 228, 242, 0.22);
+  --slot-vacio: rgba(215, 228, 242, 0.12);
+  --fuente-titulo: "Bahnschrift", "Arial Narrow", "Arial Black", sans-serif;
+}
+
+html[data-tema="claro"] {
+  --hud-fondo: rgba(248, 250, 252, var(--velo));
+  --hud-fondo-2: rgba(255, 255, 255, calc(var(--velo) + 0.04));
+  --hud-borde: rgba(28, 39, 53, 0.28);
+  --hud-linea: rgba(28, 39, 53, 0.18);
+  --hud-tinta: #101923;
+  --hud-gris: #435466;
+  --hud-sombra: 0 10px 28px rgba(4, 12, 22, 0.27);
+  --pip-vacio: rgba(28, 39, 53, 0.19);
+  --slot-vacio: rgba(28, 39, 53, 0.11);
+}
+
+.cristal {
+  box-shadow: var(--hud-sombra);
+  -webkit-backdrop-filter: blur(var(--desenfoque)) saturate(1.05);
+  backdrop-filter: blur(var(--desenfoque)) saturate(1.05);
+}
+
+/* One scoreboard, with the team result above all secondary match data. */
+.barra {
+  top: 14px;
+  width: 1560px;
+  min-height: 100px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px 232px 118px minmax(0, 1fr);
+  align-items: stretch;
+  border-radius: 10px;
+  background: var(--hud-fondo);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.44);
+}
+
+.barra::before {
+  height: 4px;
+  background: linear-gradient(90deg,
+    var(--lado-azul) 0 35%, var(--naranja) 47% 53%, var(--lado-rojo) 65% 100%);
+}
+
+.barra::after { background: linear-gradient(100deg, transparent, rgba(255,255,255,.12), transparent); }
+.bloque { min-width: 0; gap: 12px; padding: 14px 16px 10px; }
+.bloque--izq { border-right: 1px solid var(--hud-linea); }
+.bloque--der { border-left: 1px solid var(--hud-linea); }
+.bloque--centro {
+  min-width: 0;
+  gap: 1px;
+  padding: 7px 13px 5px;
+  border-left: 1px solid var(--hud-linea);
+  border-right: 1px solid var(--hud-linea);
+  background: rgba(255, 255, 255, 0.035);
+}
+html[data-tema="claro"] .bloque--centro { background: rgba(12, 21, 32, 0.04); }
+.barra__evento {
+  max-width: 205px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #ffb286;
+}
+
+.equipo { min-width: 0; gap: 10px; }
+.escudo {
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
+  background: #152030;
+  box-shadow: inset 0 0 0 1px var(--hud-borde);
+}
+.escudo img { object-fit: contain; padding: 3px; }
+.equipo__texto { width: 134px; min-width: 0; }
+.equipo__nombre {
+  max-width: none;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: .012em;
+}
+.equipo__kills { min-width: 45px; padding: 0; }
+.equipo__kills b { font-size: 42px; line-height: .92; color: #fff; }
+.equipo--azul .equipo__kills b { color: #bfddff; color: color-mix(in srgb, var(--lado-azul) 56%, white); }
+.equipo--rojo .equipo__kills b { color: #ffcaca; color: color-mix(in srgb, var(--lado-rojo) 56%, white); }
+.equipo__kills i { font-size: 10px; letter-spacing: .14em; margin-top: 5px; }
+.bloque--izq .serie i.ganado,
+.panel--azul .serie i.ganado { background: var(--lado-azul); box-shadow: none; }
+.bloque--der .serie i.ganado,
+.panel--rojo .serie i.ganado { background: var(--lado-rojo); box-shadow: none; }
+.serie { gap: 4px; margin-top: 7px; }
+.serie i { width: 17px; height: 4px; border-radius: 1px; }
+.serie i.campeon { box-shadow: 0 0 0 1px var(--hud-tinta), 0 0 12px var(--naranja); }
+
+.objetivos { gap: 7px; min-width: 0; margin-left: auto; }
+.bloque--der .objetivos { margin-left: 0; margin-right: auto; }
+.pips { gap: 3px; padding: 0; }
+.pip { width: 15px; height: 15px; border-radius: 2px; }
+.alma { font-size: 10px; padding: 3px 6px; border-radius: 3px; }
+/* Torres y barones junto a las bajas: icono y contador más grandes. */
+.mini { gap: 4px; }
+.mini .ico { width: 24px; height: 24px; }
+.mini b { font-size: 19px; }
+
+.objetivo-timer { gap: 7px; min-width: 0; padding: 11px 7px 7px; }
+.objetivo-timer--dragon,
+.objetivo-timer--baron { border-color: var(--hud-linea); }
+.anillo-obj { width: 33px; height: 33px; }
+.anillo-obj__svg { inset: -5px; }
+.anillo-obj__icono { inset: 7px; }
+.objetivo-timer__txt span { font-size: 10px; letter-spacing: .08em; }
+.objetivo-timer__txt b { font-size: 22px; letter-spacing: -.02em; }
+.objetivo-timer--pronto .objetivo-timer__txt b,
+.objetivo-timer--listo .objetivo-timer__txt b { color: var(--hud-tinta); }
+.objetivo-timer--pronto .anillo-obj__progreso,
+.objetivo-timer--listo .anillo-obj__progreso { stroke: var(--naranja); }
+.objetivo-timer--listo .anillo-obj__progreso { animation: none; }
+body[data-mapa="12"] .barra { grid-template-columns: minmax(0, 1fr) 0 232px 0 minmax(0, 1fr); }
+
+.cronometro { font-size: 39px; line-height: .92; letter-spacing: .02em; }
+#estado { font-size: 10px; letter-spacing: .12em; }
+.oro { gap: 2px; }
+.oro__rotulo {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--hud-gris);
+}
+.oro__num { min-width: 38px; font-size: 13px; }
+#oro-azul { color: #bfddff; color: color-mix(in srgb, var(--lado-azul) 56%, white); }
+#oro-rojo { color: #ffcaca; color: color-mix(in srgb, var(--lado-rojo) 56%, white); }
+.oro__barra { height: 4px; }
+.oro__dif { font-size: 10px; letter-spacing: .06em; }
+.oro__dif--azul { color: #bfddff; color: color-mix(in srgb, var(--lado-azul) 56%, white); }
+.oro__dif--rojo { color: #ffcaca; color: color-mix(in srgb, var(--lado-rojo) 56%, white); }
+
+/* Player rails are deliberately quiet during play. ?panel=detalle restores
+   the six objective counters when the director wants an analysis view. */
+.panel {
+  top: 226px;
+  transform: none;
+  width: 250px;
+  gap: 4px;
+  transition: width .38s cubic-bezier(.22, 1, .36, 1);
+}
+.panel--azul { left: 18px; --panel-acento: var(--lado-azul); }
+.panel--rojo { right: 18px; --panel-acento: var(--lado-rojo); }
+.panel__cabecera {
+  width: 250px;
+  height: 58px;
+  padding: 4px 9px;
+  gap: 8px;
+  border-radius: 7px;
+  border-left-width: 3px;
+  border-left-color: var(--panel-acento);
+  background: var(--hud-fondo);
+}
+.panel--rojo .panel__cabecera { margin-left: auto; border-right-width: 3px; border-right-color: var(--panel-acento); }
+.panel__cabecera b { font-size: 15px; letter-spacing: .02em; }
+.panel__escudo { width: 48px; height: 48px; border-radius: 6px; }
+.panel__escudo img { object-fit: contain; padding: 4px; }
+.panel__cabecera .serie,
+.panel__kills { display: none; }
+.panel__stats { display: none; }
+html[data-panel="detalle"] .panel__stats { display: grid; }
+html[data-panel="detalle"] .panel { width: 316px; }
+html[data-panel="detalle"] .killfeed { right: 350px; }
+.killfeed { transition: right .38s cubic-bezier(.22, 1, .36, 1); }
+.panel__jugadores { gap: 3px; }
+html[data-panel="detalle"] .panel--rojo .jugador { margin-left: auto; }
+
+.jugador {
+  width: 250px;
+  min-height: 74px;
+  padding: 5px 7px;
+  gap: 7px;
+  border-radius: 7px;
+  background: var(--hud-fondo);
+  overflow: hidden;
+}
+.jugador::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--panel-acento);
+}
+.panel--rojo .jugador::before { left: auto; right: 0; }
+.jugador::after { border-radius: 7px; background: linear-gradient(100deg, transparent, rgba(255,255,255,.18), transparent); }
+.jugador[data-muerto="true"] { background: rgba(30, 18, 24, .94); }
+.jugador[data-seguido="true"] {
+  border-color: #cbd6e4;
+  border-color: color-mix(in srgb, var(--panel-acento) 48%, white);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--panel-acento) 48%, transparent),
+              0 10px 24px rgba(0, 0, 0, .4);
+}
+.jugador[data-seguido="true"]::before { width: 5px; }
+.retrato { width: 46px; height: 46px; border-radius: 5px; }
+.retrato__nivel { font-size: 12px; min-width: 20px; height: 19px; border-radius: 0 5px 0 0; }
+.panel--rojo .retrato__nivel { border-radius: 5px 0 0 0; }
+.hechizo { width: 16px; height: 16px; border-radius: 3px; }
+.jugador__top { gap: 4px; }
+.jugador__nombre { font-size: 16px; letter-spacing: .01em; line-height: 1.1; }
+.jugador__rol {
+  font-size: 9px;
+  color: var(--hud-tinta);
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid var(--hud-linea);
+  border-radius: 2px;
+  padding: 1px 3px;
+}
+.jugador__kda { font-size: 13px; margin-top: 2px; white-space: nowrap; }
+.jugador__kda i { color: var(--hud-tinta); }
+.jugador__kda s { opacity: 1; }
+.objetos { gap: 3px; margin-top: 4px; }
+.hueco { width: 23px; height: 23px; border-radius: 3px; }
+.compra { border-radius: 7px; border-left-color: var(--panel-acento); background: rgba(6, 10, 17, .98); }
+.panel--rojo .compra { border-right-color: var(--panel-acento); }
+.compra__txt em { color: var(--hud-gris); font-size: 10px; }
+.compra__txt b { font-size: 14px; }
+
+.panel__stats { gap: 8px 9px; padding: 10px; border-radius: 7px; background: var(--hud-fondo); }
+.stat { gap: 5px; }
+.stat .ico { width: 17px; height: 17px; }
+.stat em { font-size: 9px; }
+.stat b { font-size: 15px; }
+.stat--nuevo .ico,
+.stat--nuevo b { color: var(--panel-acento); }
+.inhib-chip { border-radius: 4px; font-size: 12px; }
+
+/* Event graphics announce the event, then leave the game clear. */
+.killfeed { top: 130px; right: 284px; width: 328px; gap: 5px; }
+.kf { min-height: 41px; padding: 6px 9px; border-radius: 5px; }
+.kf__quien { font-size: 13px; }
+.kf__titulo { font-size: 14px; }
+.kf__equipo { font-size: 11px; }
+.kf__marca { color: var(--hud-tinta); }
+.alerta {
+  top: 140px;
+  min-width: 390px;
+  padding: 12px 22px 12px 13px;
+  gap: 12px;
+  border-radius: 7px;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .48);
+}
+.alerta::before { width: 4px; }
+.alerta__icono { width: 49px; height: 49px; border-radius: 5px; }
+.alerta__texto b { font-size: 26px; }
+.alerta__texto span { font-size: 11px; letter-spacing: .1em; }
+.sin-datos { top: 126px; font-size: 12px; letter-spacing: .08em; }
+body[data-datos="no"] .equipo__kills,
+body[data-datos="no"] .objetivos,
+body[data-datos="no"] .objetivo-timer { opacity: .42; }
+body[data-datos="no"] .estadisticas { visibility: hidden; }
+body[data-senal="retrasada"] .sin-datos {
+  display: flex;
+  color: #f5d6b0;
+  border-color: rgba(255, 174, 95, .52);
+}
+body[data-senal="retrasada"] .sin-datos i { background: #ffae5f; }
+
+/* The game's lower-left spectator widget sits behind this opaque broadcast
+   bay. Keep the bay in place while sponsor and match context crossfade. */
+:root { --modulo-alto: 300px; }
+html[data-panel="detalle"] { --modulo-alto: 270px; }
+.hud-nativo-cobertura {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 480px;
+  height: 300px;
+  z-index: 0;
+  background: #060a11;
+  border-right: 1px solid var(--hud-borde);
+  box-shadow: 12px -12px 34px rgba(0, 0, 0, .32);
+  pointer-events: none;
+  transition: width .38s cubic-bezier(.22, 1, .36, 1),
+              height .38s cubic-bezier(.22, 1, .36, 1);
+}
+/* Con el cuadro de info compacto la cobertura se encoge con él: si no, queda
+   un rectángulo oscuro del tamaño viejo asomando por detrás. */
+body:has(.estadisticas--activo) .hud-nativo-cobertura {
+  width: 360px;
+  height: calc(var(--modulo-alto) * 0.75);
+}
+body[data-datos="no"] .hud-nativo-cobertura { visibility: hidden; }
+.panel { z-index: 2; }
+.patrocinios,
+.estadisticas {
+  left: 0;
+  bottom: 0;
+  width: 480px;
+  height: var(--modulo-alto);
+  z-index: 1;
+  border-radius: 0 9px 0 0;
+  border: 0;
+  border-right: 1px solid var(--hud-borde);
+  border-top: 3px solid var(--naranja);
+  background: #060a11;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .46);
+}
+.patrocinios--activo .patrocinios__media { max-height: calc(var(--modulo-alto) - 56px); }
+/* Cuadro de info (serie/destacado/objetivo): 25% más compacto que patrocinadores. */
+.estadisticas {
+  width: 360px;
+  height: calc(var(--modulo-alto) * 0.75);
+}
+.estadisticas--activo { max-height: calc(var(--modulo-alto) * 0.75); }
+.patrocinios {
+  transition: opacity .4s ease, transform .55s cubic-bezier(.22, 1, .36, 1),
+              height .38s cubic-bezier(.22, 1, .36, 1);
+}
+.estadisticas {
+  transition: max-height .55s cubic-bezier(.22, 1, .36, 1),
+              opacity .4s ease, transform .55s cubic-bezier(.22, 1, .36, 1),
+              height .38s cubic-bezier(.22, 1, .36, 1);
+}
+.patrocinios__media { background: #060a11; }
+.patrocinios { opacity: 0; visibility: hidden; }
+.patrocinios--activo { opacity: 1; visibility: visible; }
+body[data-datos="no"] .patrocinios,
+body[data-datos="no"] .estadisticas { opacity: 0 !important; visibility: hidden !important; }
+.patrocinios__media img { padding: 14px; }
+.patrocinios__pie { min-height: 54px; border-top: 1px solid var(--hud-linea); background: #0c121c; }
+.patrocinios__texto em { font-size: 10px; letter-spacing: .12em; }
+.patrocinios__texto b { font-size: 18px; }
+.patrocinios__marca strong { font-size: 11px; }
+.patrocinios__marca em { font-size: 11px; }
+.info-bloque { padding: 7px 10px; }
+.info-bloque > em { font-size: 10px; letter-spacing: .1em; }
+.info-serie__nombre { font-size: 14px; }
+.info-destacado__datos b { font-size: 16px; }
+.info-destacado__datos span { font-size: 11px; }
+.info-destacado__datos #info-dest-kda b {
+  display: inline;
+  font: inherit;
+  font-weight: 900;
+  color: var(--hud-tinta);
+}
+.info-destacado__datos #info-dest-kda i { color: #ffb286; }
+.info-objetivo__datos span { font-size: 10px; letter-spacing: .1em; }
+
+html[data-tema="claro"] .equipo__kills b,
+html[data-tema="claro"] .jugador__kda i { color: var(--hud-tinta); }
+html[data-tema="claro"] .patrocinios,
+html[data-tema="claro"] .estadisticas { background: #f8fafc; }
+html[data-tema="claro"] .hud-nativo-cobertura { background: #f8fafc; }
+html[data-tema="claro"] .patrocinios__media,
+html[data-tema="claro"] .patrocinios__pie { background: #f1f5f9; }
+html[data-tema="claro"] .jugador[data-muerto="true"] { background: #f4e7e7; }
+
+.filete-bajo { height: 3px; }
+
+/* Replay owns the screen: the live scoreboard, side rails, notices and lower
+   bay must not bleed through, including elements with entrance animations. */
+body[data-repeticion="si"] .stage > :not(.repeticion):not(.cortinilla) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+.repeticion { z-index: 10; }
+.repeticion__barra { height: 66px; }
+.repeticion__sello {
+  top: 19px;
+  font-size: 18px;
+}
+.repeticion__sello i { background: var(--naranja); }
+/* Repetición épica: brillo en el título y latido más vivo. */
+body[data-epica="si"] .repeticion__sello { text-shadow: 0 0 22px rgba(255, 107, 26, .85); }
+body[data-epica="si"] .repeticion__sello i { animation-duration: .55s; }
+.repeticion__tarjeta { bottom: 92px; }
+
+/* Apertura: cada fuente tiene su toma; el duelo ocupa toda la pantalla. */
+body[data-presentacion="si"] .stage > :not(.intro) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+.intro[data-fase="duelo"] .intro__velo { opacity: 1; }
+.intro[data-fase="duelo"] .intro__vs { animation: intro-duelo .9s cubic-bezier(.2, 1, .25, 1) both; }
+.intro[data-fase="duelo"] .intro__cuerpo { animation: intro-duelo-cuerpo .8s ease-out both; }
+.intro[data-fase="azul"]::before,
+.intro[data-fase="rojo"]::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  pointer-events: none;
+}
+.intro[data-fase="azul"]::before {
+  background: linear-gradient(90deg, rgba(5, 9, 16, .72), transparent 42%,
+    rgba(5, 9, 16, .12));
+}
+.intro[data-fase="rojo"]::before {
+  background: linear-gradient(90deg, rgba(5, 9, 16, .12), transparent 42%,
+    rgba(5, 9, 16, .77));
+}
+.intro__etiqueta {
+  bottom: 72px; min-width: 545px; max-width: 650px;
+  padding: 17px 23px; border-radius: 8px; border-width: 1px 1px 1px 5px;
+  background: linear-gradient(110deg, rgba(5, 11, 19, .97), rgba(15, 23, 35, .91));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .57);
+  translate: 0 0;
+}
+.intro__etiqueta--azul { left: 72px; right: auto; border-left-color: var(--lado-azul, #57a5ff); }
+.intro__etiqueta--rojo { left: auto; right: 72px; border-left-color: var(--lado-rojo, #ff5f5f); }
+.intro__etiqueta .intro__escudo { width: 70px; height: 70px; border-radius: 8px; font-size: 25px; }
+.intro__etiqueta b { font-size: 30px; line-height: 1.05; }
+.intro__etiqueta small { display: block; margin-bottom: 5px; font-size: 10px; }
+.intro__placa-plantilla { max-width: 470px; gap: 3px 10px; }
+.intro__placa-plantilla span { font-size: 11px; }
+.intro[data-fase="azul"] .intro__etiqueta--azul,
+.intro[data-fase="rojo"] .intro__etiqueta--rojo {
+  animation: intro-placa-revela .62s cubic-bezier(.16, 1, .3, 1) both;
+}
+.intro__velo { background: radial-gradient(ellipse 80% 90% at 50% 50%, #172132, #070a10 76%); }
+.intro__vs { width: 132px; height: 132px; border-width: 2px; font-size: 42px; }
+.intro__cuerpo { grid-template-columns: minmax(0, 1fr) 220px minmax(0, 1fr); }
+.intro__equipo--azul .intro__nombre { color: #dcefff; }
+.intro__equipo--rojo .intro__nombre { color: #ffe6e1; }
+@keyframes intro-placa-revela {
+  from { opacity: 0; transform: translateY(30px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes intro-duelo {
+  from { opacity: 0; transform: scale(1.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes intro-duelo-cuerpo {
+  from { opacity: .35; transform: scale(.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* OBS uses a 1920x1080 Browser Source. Native smaller browser windows scale
+   the same composition instead of cutting the scoreboard and side rails. */
+@media (max-width: 1919px), (max-height: 1079px) {
+  html, body { width: 100vw; height: 100vh; }
+  .stage {
+    top: 0;
+    left: 0;
+    right: auto;
+    bottom: auto;
+    width: 1920px;
+    height: 1080px;
+    transform-origin: top left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra::after,
+  .objetivo-timer--listo .anillo-obj__progreso,
+  .inhib-chip--pronto,
+  .repeticion__sello i,
+  .intro__etiqueta,
+  .intro__vs,
+  .intro__cuerpo { animation: none !important; }
+  .jugador--entra,
+  .panel__cabecera,
+  .panel__stats { animation-duration: .01ms !important; }
+  .panel,
+  .killfeed,
+  .patrocinios,
+  .estadisticas { transition-duration: .01ms !important; }
+}

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fox-obs-backend"
+version = "0.1.0"
+description = "API local para Fox OBS"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.30,<1",
+  "sqlmodel>=0.0.22,<1",
+  "obsws-python>=1.7,<2",
+  "python-dotenv>=1,<2",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

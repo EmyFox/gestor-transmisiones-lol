@@ -1,0 +1,22 @@
+{
+  "frontend": {
+    "scoreEnabled": false,
+    "spellsEnabled": true,
+    "coachesEnabled": false,
+    "blueTeam": {
+      "name": "EQUIPO AZUL",
+      "score": 0,
+      "coach": "",
+      "color": "rgb(0,151,196)"
+    },
+    "redTeam": {
+      "name": "EQUIPO ROJO",
+      "score": 0,
+      "coach": "",
+      "color": "rgb(222,40,70)"
+    },
+    "patch": ""
+  },
+  "contentPatch": "latest",
+  "contentCdn": "https://ddragon.leagueoflegends.com/cdn"
+}

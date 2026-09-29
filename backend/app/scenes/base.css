@@ -1,0 +1,206 @@
+/* ══════════════════════════════════════════════════════════════════════
+   OBS FOX · Sistema visual minimalista
+   Blanco predominante + naranja Anáhuac. Acentos medidos, sin ruido.
+   Para OBS Browser Source a 1920 × 1080, sin dependencias externas.
+   ══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --blanco: #ffffff;
+  --papel: #f7f7f5;
+  --tinta: #0f1013;
+  --gris: #6b7076;
+  --gris-claro: #9aa0a6;
+  --linea: #e9e9e5;
+  --linea-fuerte: #d9d9d3;
+  --naranja: #ff6b1a;
+  --naranja-osc: #e2520a;
+  --naranja-tinte: #fff2e9;
+  --fuente: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+  --fuente-titulo: "Arial Black", "Inter", Impact, system-ui, sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: transparent;
+  color: var(--tinta);
+  font-family: var(--fuente);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Escenario: blanco limpio con un degradado apenas perceptible. */
+.stage {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--blanco) 0%, var(--papel) 100%);
+}
+.stage--transparente { background: transparent; }
+
+/* Filetes naranjas: la firma de la marca, arriba y abajo. */
+.filete { position: absolute; left: 0; right: 0; height: 10px; background: var(--naranja); }
+.filete--arriba { top: 0; }
+.filete--abajo { bottom: 0; }
+
+/* Acento delgado que crece al entrar. */
+.linea-acento {
+  height: 3px; background: var(--naranja); border-radius: 3px;
+  transform-origin: left center;
+  animation: crecer 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.linea-tenue { height: 1px; background: var(--linea); }
+
+/* ── Tipografía ────────────────────────────────────────────────────── */
+
+.marca {
+  display: flex; align-items: center; gap: 14px;
+  font-family: var(--fuente-titulo);
+  font-size: 26px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--tinta);
+}
+.marca i {
+  width: 22px; height: 22px; border-radius: 6px;
+  background: var(--naranja);
+  animation: latido-suave 3.4s ease-in-out infinite;
+}
+.marca em { font-style: normal; color: var(--naranja); }
+
+.migas { font-size: 15px; letter-spacing: 0.32em; text-transform: uppercase; color: var(--gris-claro); }
+
+.titulo-xl {
+  font-family: var(--fuente-titulo);
+  font-size: 118px; line-height: 0.96; letter-spacing: -0.025em;
+  text-transform: uppercase; color: var(--tinta);
+}
+.titulo { font-family: var(--fuente-titulo); font-size: 68px; line-height: 1.02; text-transform: uppercase; color: var(--tinta); }
+.acento { color: var(--naranja); }
+.subtitulo { font-size: 22px; font-weight: 600; letter-spacing: 0.26em; text-transform: uppercase; color: var(--gris); }
+
+.reloj { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* Etiqueta con punto naranja: única señal "en vivo". */
+.etiqueta {
+  display: inline-flex; align-items: center; gap: 12px;
+  font-size: 16px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase;
+  color: var(--naranja-osc);
+}
+.etiqueta i { width: 10px; height: 10px; border-radius: 50%; background: var(--naranja); animation: pulso 1.6s ease-in-out infinite; }
+
+/* ── Cinta naranja inferior ────────────────────────────────────────── */
+
+.cinta {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 74px;
+  display: flex; align-items: center; overflow: hidden;
+  background: var(--naranja);
+}
+.cinta div { display: flex; white-space: nowrap; animation: marquesina 34s linear infinite; }
+.cinta span {
+  padding: 0 42px;
+  font-size: 19px; font-weight: 800; letter-spacing: 0.28em; text-transform: uppercase;
+  color: var(--blanco);
+}
+.cinta span::after { content: "—"; margin-left: 42px; color: rgba(255, 255, 255, 0.6); }
+
+/* ── Tarjetas ──────────────────────────────────────────────────────── */
+
+.tarjeta {
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-radius: 16px;
+  box-shadow: 0 2px 4px rgba(16, 17, 19, 0.03), 0 12px 32px rgba(16, 17, 19, 0.05);
+}
+.tarjeta--acento { border-top: 4px solid var(--naranja); }
+
+/* ── Máscaras de analistas (mesa de análisis y casters) ────────────── */
+
+.mascara {
+  --forma: circle(50% at 50% 50%);
+  position: relative;
+  width: var(--tam, 176px);
+  height: var(--tam, 176px);
+  padding: 5px;
+  background: var(--naranja);
+  clip-path: var(--forma);
+  animation: sube 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mascara[data-forma="hex"] { --forma: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0% 50%); }
+.mascara[data-forma="diamante"] { --forma: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); }
+.mascara[data-forma="cuadro"] { --forma: inset(0 round 16%); }
+
+.mascara__foto {
+  width: 100%; height: 100%;
+  clip-path: var(--forma);
+  background: var(--naranja-tinte);
+  display: grid; place-items: center;
+  overflow: hidden;
+}
+.mascara__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mascara__inicial {
+  font-family: var(--fuente-titulo);
+  font-size: calc(var(--tam, 176px) * 0.34);
+  color: var(--naranja);
+  line-height: 1;
+}
+.mascara--vacia .mascara__foto { background: var(--papel); }
+.mascara--vacia { background: var(--linea-fuerte); }
+.mascara--vacia .mascara__inicial { color: var(--gris-claro); font-size: calc(var(--tam, 176px) * 0.24); }
+
+/* ── Barras de progreso / medidores ────────────────────────────────── */
+
+.pista { position: relative; height: 8px; border-radius: 8px; background: var(--linea); overflow: hidden; }
+.pista i {
+  position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 8px;
+  background: var(--naranja);
+  transition: width 0.5s linear;
+}
+
+/* Anillo delgado de progreso (cuenta regresiva). */
+.anillo {
+  position: relative; border-radius: 50%;
+  background: conic-gradient(var(--naranja) 0%, var(--linea) 0%);
+  display: grid; place-items: center;
+}
+.anillo::after {
+  content: ""; position: absolute; inset: 12px; border-radius: 50%;
+  background: var(--blanco);
+  box-shadow: inset 0 0 0 1px var(--linea);
+}
+.anillo > * { position: relative; z-index: 2; }
+
+/* ── Animaciones ───────────────────────────────────────────────────── */
+
+.entra { animation: sube 0.85s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.entra--1 { animation-delay: 0.08s; }
+.entra--2 { animation-delay: 0.20s; }
+.entra--3 { animation-delay: 0.32s; }
+.entra--4 { animation-delay: 0.44s; }
+.entra--5 { animation-delay: 0.56s; }
+
+@keyframes sube {
+  from { transform: translateY(26px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes crecer {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes pulso {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.45; }
+}
+@keyframes latido-suave {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes marquesina { to { transform: translateX(-50%); } }
+@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes crecer-barra {
+  0% { width: 0; }
+  100% { width: var(--meta, 60%); }
+}
+@keyframes respirar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}

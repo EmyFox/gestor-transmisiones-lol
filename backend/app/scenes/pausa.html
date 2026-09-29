@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>OBS FOX · Pausa</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .marco { position: absolute; inset: 0; padding: 72px 96px 150px; display: flex; flex-direction: column; }
+
+  .cabecera { display: flex; align-items: flex-start; justify-content: space-between; }
+
+  .centro {
+    flex: 1;
+    display: grid; grid-template-columns: 1.05fr 0.95fr;
+    align-items: center; gap: 90px;
+  }
+
+  .texto h1 { margin-top: 18px; }
+  .texto .nota { margin-top: 26px; font-size: 19px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gris); }
+
+  .reloj-caja { display: flex; flex-direction: column; align-items: center; gap: 30px; }
+  .anillo { width: 400px; height: 400px; }
+  .anillo__cifra {
+    font-family: var(--fuente-titulo);
+    font-size: 96px; line-height: 1;
+    color: var(--naranja);
+    text-align: center;
+  }
+  .anillo__cifra small { font-size: 15px; letter-spacing: 0.3em; color: var(--gris-claro); display: block; margin-top: 12px; font-family: var(--fuente); font-weight: 700; }
+
+  .barra { width: 100%; }
+
+  .pie { display: flex; align-items: center; justify-content: space-between; }
+  .pie .aviso { display: flex; align-items: center; gap: 12px; font-size: 14px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--gris); }
+  .pie .aviso b { color: var(--naranja); font-size: 16px; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="filete filete--arriba"></div>
+
+  <div class="marco">
+    <header class="cabecera">
+      <div class="marca entra entra--1"><i></i>ANÁHUAC <em>ESPORTS</em></div>
+      <div class="entra entra--2" style="text-align:right">
+        <div class="migas">Regresamos</div>
+        <div class="reloj" style="font-family:var(--fuente-titulo);font-size:34px;margin-top:6px" id="hora">00:00</div>
+      </div>
+    </header>
+
+    <main class="centro">
+      <section class="texto">
+        <div class="etiqueta entra entra--2"><i></i> Intermedio</div>
+        <h1 class="titulo-xl entra entra--3">Pausa<br /><span class="acento">técnica</span></h1>
+        <div class="linea-acento entra entra--4" style="width:240px;margin-top:26px"></div>
+        <div class="nota entra entra--4">Volvemos en breve · no te vayas</div>
+      </section>
+
+      <section class="reloj-caja entra entra--3">
+        <div class="anillo" id="anillo">
+          <div class="anillo__cifra reloj" id="cuenta">05:00<small>Restante</small></div>
+        </div>
+        <div class="barra"><div class="pista"><i id="progreso"></i></div></div>
+      </section>
+    </main>
+
+    <div class="pie">
+      <div class="aviso entra entra--5"><b>●</b> Seguimos al aire en un momento</div>
+      <div class="migas entra entra--5">League of Legends · Torneo interuniversitario</div>
+    </div>
+  </div>
+
+  <div class="cinta">
+    <div>
+      <span>Pausa técnica</span><span>Anáhuac Esports</span><span>Volvemos en breve</span><span>League of Legends</span>
+      <span>Pausa técnica</span><span>Anáhuac Esports</span><span>Volvemos en breve</span><span>League of Legends</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  var p = new URLSearchParams(location.search);
+  var total = Math.max(60, parseInt(p.get('min') || '5', 10) * 60);
+  var restante = total;
+  var anillo = document.getElementById('anillo');
+  var cuenta = document.getElementById('cuenta');
+  var progreso = document.getElementById('progreso');
+  var hora = document.getElementById('hora');
+
+  function dos(n) { return String(n).padStart(2, '0'); }
+
+  // Anillo y barra se actualizan por frame para que el avance sea continuo.
+  function pintar() {
+    var avance = (1 - restante / total) * 100;
+    anillo.style.background = 'conic-gradient(var(--naranja) ' + avance + '%, var(--linea) ' + avance + '%)';
+    progreso.style.width = avance.toFixed(2) + '%';
+    if (restante <= 0) {
+      cuenta.innerHTML = '¡YA!<small>De vuelta contigo</small>';
+    } else {
+      cuenta.innerHTML = dos(Math.floor(restante / 60)) + ':' + dos(Math.floor(restante % 60)) + '<small>Restante</small>';
+    }
+  }
+
+  requestAnimationFrame(function bucle() {
+    if (restante > 0) restante -= 1 / 60;
+    pintar();
+    requestAnimationFrame(bucle);
+  });
+
+  setInterval(function () {
+    var d = new Date();
+    hora.textContent = dos(d.getHours()) + ':' + dos(d.getMinutes());
+  }, 1000);
+</script>
+<script src="cinta.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Volt Energy">
+  <rect width="800" height="450" fill="#0e0e12"/>
+  <rect y="414" width="800" height="10" fill="#ffd400"/>
+  <polygon points="352,84 246,252 322,252 268,372 438,182 352,182 416,84" fill="#ffd400"/>
+  <polygon points="352,84 416,84 396,118 342,118" fill="#ffb300"/>
+  <text x="470" y="216" font-family="'Arial Black', Arial, sans-serif" font-weight="900" font-style="italic"
+        font-size="66" letter-spacing="3" fill="#ffffff">VOLT</text>
+  <text x="473" y="262" font-family="Arial, sans-serif" font-weight="700" font-size="21"
+        letter-spacing="15" fill="#ffd400">ENERGY</text>
+  <text x="473" y="296" font-family="Arial, sans-serif" font-weight="700" font-size="13"
+        letter-spacing="4" fill="#8b8f98">OFICIAL HYDRATION PARTNER</text>
+</svg>

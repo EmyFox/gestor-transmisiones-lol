@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="fd-fondo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#20165c"/>
+      <stop offset="0.55" stop-color="#0e0c2a"/>
+      <stop offset="1" stop-color="#07070f"/>
+    </linearGradient>
+    <radialGradient id="fd-halo" cx="0.5" cy="0.3" r="0.62">
+      <stop offset="0" stop-color="#7a4bff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7a4bff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fd-luz" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a9dff"/>
+      <stop offset="0.5" stop-color="#a86cff"/>
+      <stop offset="1" stop-color="#e05cff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#fd-fondo)"/>
+  <rect width="300" height="400" fill="url(#fd-halo)"/>
+
+  <!-- chaqueta -->
+  <path d="M22 400 C32 316 82 282 150 282 C218 282 268 316 278 400 Z"
+        fill="#05060d" stroke="url(#fd-luz)" stroke-width="5"/>
+  <!-- brazos cruzados -->
+  <path d="M58 338 C110 316 190 316 242 338 C210 388 90 388 58 338 Z"
+        fill="#0a0b1c" stroke="url(#fd-luz)" stroke-width="4.5"/>
+  <path d="M76 360 C122 342 178 342 224 360" fill="none" stroke="url(#fd-luz)" stroke-width="3.5" opacity="0.75"/>
+  <!-- cuello -->
+  <path d="M124 286 C124 258 131 246 150 246 C169 246 176 258 176 286 Z"
+        fill="#05060d" stroke="url(#fd-luz)" stroke-width="4"/>
+  <!-- cabeza -->
+  <ellipse cx="150" cy="194" rx="52" ry="58" fill="#05060d" stroke="url(#fd-luz)" stroke-width="5"/>
+  <!-- pelo -->
+  <path d="M98 184 C102 132 123 110 150 110 C177 110 198 132 202 184 C192 150 174 138 150 138 C126 138 108 150 98 184 Z"
+        fill="#0b0c1a" stroke="url(#fd-luz)" stroke-width="4"/>
+  <!-- banda y auriculares -->
+  <path d="M103 178 C105 140 124 126 150 126 C176 126 195 140 197 178"
+        fill="none" stroke="#0d0e1d" stroke-width="16" stroke-linecap="round"/>
+  <path d="M103 178 C105 140 124 126 150 126 C176 126 195 140 197 178"
+        fill="none" stroke="url(#fd-luz)" stroke-width="4" stroke-linecap="round"/>
+  <rect x="86" y="176" width="27" height="46" rx="13" fill="#0d0e1d" stroke="url(#fd-luz)" stroke-width="4.5"/>
+  <rect x="187" y="176" width="27" height="46" rx="13" fill="#0d0e1d" stroke="url(#fd-luz)" stroke-width="4.5"/>
+  <!-- micrófono -->
+  <path d="M198 226 C218 232 226 250 216 264" fill="none" stroke="url(#fd-luz)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="214" cy="266" r="7" fill="#0d0e1d" stroke="url(#fd-luz)" stroke-width="3.5"/>
+  <!-- brillos -->
+  <path d="M40 380 C56 332 92 308 150 308" fill="none" stroke="#a98fff" stroke-width="3" opacity="0.7"/>
+</svg>

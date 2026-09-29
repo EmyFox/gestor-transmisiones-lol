@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="fj-fondo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d1850"/>
+      <stop offset="0.55" stop-color="#0d0c26"/>
+      <stop offset="1" stop-color="#07070f"/>
+    </linearGradient>
+    <radialGradient id="fj-halo" cx="0.5" cy="0.32" r="0.62">
+      <stop offset="0" stop-color="#6a5cff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#6a5cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fj-luz" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6f9dff"/>
+      <stop offset="0.5" stop-color="#9d6cff"/>
+      <stop offset="1" stop-color="#d95cff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#fj-fondo)"/>
+  <rect width="300" height="400" fill="url(#fj-halo)"/>
+
+  <!-- espalda y hombros -->
+  <path d="M26 400 C38 314 90 278 150 278 C210 278 262 314 274 400 Z"
+        fill="#05060d" stroke="url(#fj-luz)" stroke-width="5"/>
+  <!-- cuello -->
+  <path d="M124 280 C124 254 131 242 150 242 C169 242 176 254 176 280 Z"
+        fill="#05060d" stroke="url(#fj-luz)" stroke-width="4"/>
+  <!-- cabeza -->
+  <ellipse cx="150" cy="190" rx="56" ry="62" fill="#05060d" stroke="url(#fj-luz)" stroke-width="5"/>
+  <!-- pelo -->
+  <path d="M95 178 C100 124 123 100 150 100 C177 100 200 124 205 178 C195 144 175 132 150 132 C125 132 105 144 95 178 Z"
+        fill="#0b0c1a" stroke="url(#fj-luz)" stroke-width="4"/>
+  <!-- banda del casco -->
+  <path d="M100 172 C102 132 122 116 150 116 C178 116 198 132 200 172"
+        fill="none" stroke="#0d0e1d" stroke-width="17" stroke-linecap="round"/>
+  <path d="M100 172 C102 132 122 116 150 116 C178 116 198 132 200 172"
+        fill="none" stroke="url(#fj-luz)" stroke-width="4" stroke-linecap="round"/>
+  <!-- auriculares -->
+  <rect x="82" y="168" width="29" height="50" rx="14" fill="#0d0e1d" stroke="url(#fj-luz)" stroke-width="4.5"/>
+  <rect x="189" y="168" width="29" height="50" rx="14" fill="#0d0e1d" stroke="url(#fj-luz)" stroke-width="4.5"/>
+  <!-- brillos -->
+  <path d="M112 146 C126 133 174 133 188 146" fill="none" stroke="#a98fff" stroke-width="3" opacity="0.9"/>
+  <path d="M42 372 C58 326 96 302 150 302" fill="none" stroke="#8f7dff" stroke-width="3" opacity="0.7"/>
+</svg>

@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>OBS FOX · Análisis pre game</title>
+<!--
+  Análisis pre game: presentación con una diapositiva detallada por rol y una
+  general de cierre. Manual por defecto (el panel fija la diapositiva) y modo
+  automático opcional.
+
+  ?demo=1          datos de ejemplo para revisar el diseño.
+  ?solo=TOP        fija una diapositiva (TOP/JUN/MID/BOT/SUP/general).
+  ?auto=1&seg=20   recorre las diapositivas cada N segundos en bucle.
+  ?tema=claro      paleta clara (por defecto, oscura).
+
+  Los avisos internos (clave de Riot, cuentas faltantes) NO se muestran en la
+  emisión: viven solo en el panel.
+-->
+<style>
+  :root {
+    --fondo: radial-gradient(120% 100% at 50% 0%, #1a1d3c 0%, #0a0b18 55%, #05060c 100%);
+    --txt: #ffffff;
+    --txt-suave: rgba(255,255,255,0.66);
+    --txt-tenue: rgba(255,255,255,0.42);
+    --linea: rgba(255,255,255,0.10);
+    --superficie: rgba(255,255,255,0.045);
+    --carril-fondo: linear-gradient(90deg, rgba(87,165,255,0.10) 0%, rgba(255,255,255,0.03) 45%, rgba(255,107,26,0.05) 55%, rgba(255,95,95,0.10) 100%);
+    --azul: #57a5ff;
+    --rojo: #ff5f5f;
+    --azul-txt: #7cb8ff;
+    --rojo-txt: #ff8a8a;
+    --panel-linea: #e9e9e5;
+  }
+  body.tema-claro {
+    --fondo: linear-gradient(180deg, #ffffff 0%, #f4f4f2 100%);
+    --txt: #0f1013;
+    --txt-suave: #6b7076;
+    --txt-tenue: #9aa0a6;
+    --linea: #e6e6e1;
+    --superficie: rgba(15,16,19,0.04);
+    --carril-fondo: linear-gradient(90deg, rgba(87,165,255,0.13) 0%, rgba(255,255,255,0.6) 45%, rgba(255,255,255,0.6) 55%, rgba(255,95,95,0.13) 100%);
+    --azul-txt: #1f6fd0;
+    --rojo-txt: #cc3b3b;
+  }
+
+  html, body {
+    width: 1920px; height: 1080px; margin: 0; overflow: hidden;
+    background: #05060c; color: var(--txt);
+    font-family: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+  }
+
+  .stage { position: absolute; inset: 0; overflow: hidden; background: var(--fondo); }
+  .rejilla { position: absolute; inset: 0; opacity: 0.5;
+    background: repeating-linear-gradient(0deg, var(--linea) 0 1px, transparent 1px 72px),
+                repeating-linear-gradient(90deg, var(--linea) 0 1px, transparent 1px 72px); }
+  .filete { position: absolute; left: 0; right: 0; top: 0; height: 10px; background: #ff6b1a; }
+
+  .marco { position: absolute; inset: 0; padding: 30px 52px 30px; display: flex; flex-direction: column; }
+
+  /* ── Cabecera ── */
+  .cabecera { display: flex; align-items: center; gap: 24px; }
+  .competicion { display: flex; align-items: center; gap: 13px; min-width: 250px; }
+  .competicion img { height: 46px; width: auto; max-width: 160px; object-fit: contain; }
+  .competicion span { font-size: 15px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--txt); }
+  .titulo { flex: 1; text-align: center; }
+  .titulo .etiqueta { font-size: 11px; font-weight: 800; letter-spacing: 0.34em; text-transform: uppercase; color: #ff6b1a; }
+  .titulo h1 { margin: 3px 0 0; font-family: "Arial Black", "Inter", Impact, system-ui, sans-serif; font-size: 34px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--txt); }
+  .marcador { display: flex; align-items: center; gap: 16px; min-width: 250px; justify-content: flex-end; }
+  .equipo-mini { display: flex; align-items: center; gap: 9px; }
+  .equipo-mini.rojo { flex-direction: row-reverse; }
+  .equipo-mini .escudo { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--superficie); border: 1px solid var(--linea); font-weight: 900; font-size: 12px; color: var(--txt); }
+  .equipo-mini .escudo img { width: 100%; height: 100%; object-fit: cover; }
+  .equipo-mini b { display: block; font-size: 13.5px; font-weight: 900; text-transform: uppercase; color: var(--txt); }
+  .equipo-mini small { display: block; font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--txt-tenue); }
+  .serie { text-align: center; }
+  .serie .bo { font-size: 9.5px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--txt-tenue); }
+  .serie .cifra { font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 25px; line-height: 1; color: var(--txt); }
+  .serie .cifra i { font-style: normal; color: #ff6b1a; }
+
+  .lienzo { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 10px;
+    animation: entra 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+  .rol-titulo { text-align: center; margin-bottom: 8px; }
+  .rol-titulo .nombre { font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 27px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--txt); }
+  .rol-titulo .sub { font-size: 10.5px; letter-spacing: 0.32em; text-transform: uppercase; color: var(--txt-tenue); }
+
+  /* ── Paneles de jugador ── */
+  .paneles { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { position: relative; border-radius: 15px; padding: 15px 18px; overflow: hidden;
+    background: linear-gradient(180deg, #ffffff 0%, #f7f7f5 100%); color: #0f1013;
+    border: 1px solid var(--panel-linea); box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
+  .panel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--azul); }
+  .panel.rojo::before { background: var(--rojo); }
+
+  .panel-cab { display: flex; align-items: center; gap: 14px; }
+  .panel-cab .foto { width: 68px; height: 68px; border-radius: 13px; overflow: hidden; flex-shrink: 0; display: grid; place-items: center;
+    background: #ececE8; font-size: 25px; font-weight: 900; color: #6b7076; border: 1px solid #d9d9d3; }
+  .panel-cab .foto img { width: 100%; height: 100%; object-fit: cover; }
+  .panel-cab .datos { min-width: 0; flex: 1; }
+  .panel-cab .nick { display: block; font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 28px; line-height: 1; text-transform: uppercase; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel-cab .real { display: block; margin-top: 3px; font-size: 12px; color: #6b7076; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel-cab .cuenta { display: block; margin-top: 1px; font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: #9aa0a6; }
+  .panel-cab .score { flex-shrink: 0; text-align: center; border: 1px solid var(--panel-linea); border-radius: 11px; padding: 5px 12px; background: #fbfbf9; }
+  .panel-cab .score b { display: block; font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 24px; line-height: 1; }
+  .panel.azul .panel-cab .score b { color: #1f6fd0; }
+  .panel.rojo .panel-cab .score b { color: #cc3b3b; }
+  .panel-cab .score span { display: block; font-size: 8px; letter-spacing: 0.2em; text-transform: uppercase; color: #9aa0a6; }
+
+  .panel-rejilla { display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 10px; margin-top: 11px; }
+  .bloque { border: 1px solid var(--panel-linea); border-radius: 11px; padding: 9px 11px; background: #fbfbf9; min-width: 0; }
+  .bloque .etq { font-size: 8.5px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: #9aa0a6; }
+
+  .champ { display: flex; align-items: center; gap: 10px; margin-top: 5px; }
+  .champ .icono { width: 50px; height: 50px; border-radius: 50%; overflow: hidden; border: 2px solid #d9d9d3; background: #ececE8; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: #6b7076; text-align: center; }
+  .champ .icono img { width: 100%; height: 100%; object-fit: cover; }
+  .champ .nombre { display: block; font-size: 16px; font-weight: 900; text-transform: uppercase; }
+  .champ .estilo { display: block; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #9aa0a6; }
+
+  .grande { font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 25px; line-height: 1.05; }
+  .panel.azul .grande { color: #1f6fd0; }
+  .panel.rojo .grande { color: #cc3b3b; }
+  .medio { margin-top: 2px; font-size: 12px; color: #6b7076; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .chip { border: 1px solid var(--panel-linea); background: #fff; border-radius: 7px; padding: 3px 7px; }
+  .chip b { display: block; font-size: 12.5px; font-weight: 900; }
+  .chip span { display: block; font-size: 7.5px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0a6; }
+  .chip.destaca { border-color: #ffd3b8; background: #fff5ef; }
+
+  .bloque.forma { margin-top: 11px; }
+  .historial { margin-top: 7px; display: flex; flex-direction: column; gap: 3px; }
+  .fila-partida { display: grid; grid-template-columns: 22px 1fr auto auto auto; align-items: center; gap: 8px; padding: 2px 7px; border-radius: 7px; background: #fff; border: 1px solid #eee; }
+  .fila-partida .ic { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: #ececE8; display: grid; place-items: center; font-size: 7px; font-weight: 900; color: #6b7076; }
+  .fila-partida .ic img { width: 100%; height: 100%; object-fit: cover; }
+  .fila-partida .cp { font-size: 10.5px; font-weight: 800; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fila-partida .kda { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; }
+  .fila-partida .cs { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: #6b7076; }
+  .fila-partida .res { font-size: 10px; font-weight: 900; }
+  .fila-partida.gano .res { color: #1f8a3b; }
+  .fila-partida.perdio .res { color: #cc3b3b; }
+
+  /* ── General ── */
+  .tablero { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .carril { display: grid; grid-template-columns: 1fr 250px 1fr; align-items: center; gap: 18px; padding: 10px 18px; border-radius: 14px;
+    background: var(--carril-fondo); border: 1px solid var(--linea); }
+  .lado { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .lado.rojo { flex-direction: row-reverse; text-align: right; }
+  .retrato { width: 56px; height: 56px; border-radius: 12px; overflow: hidden; flex-shrink: 0; background: var(--superficie); border: 1px solid var(--linea); display: grid; place-items: center; font-size: 18px; font-weight: 900; color: var(--txt-suave); }
+  .retrato img { width: 100%; height: 100%; object-fit: cover; }
+  .lado.azul .retrato { box-shadow: 0 0 0 2px rgba(87,165,255,0.5); }
+  .lado.rojo .retrato { box-shadow: 0 0 0 2px rgba(255,95,95,0.5); }
+  .quien { min-width: 0; }
+  .quien b { display: block; font-size: 19px; font-weight: 900; text-transform: uppercase; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quien span { display: block; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--txt-suave); }
+  .campeon { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .lado.rojo .campeon { flex-direction: row-reverse; }
+  .campeon .icono { width: 48px; height: 48px; border-radius: 50%; overflow: hidden; border: 2px solid var(--linea); background: rgba(0,0,0,0.35); display: grid; place-items: center; font-size: 10px; font-weight: 900; text-align: center; color: var(--txt); }
+  .campeon .icono img { width: 100%; height: 100%; object-fit: cover; }
+  .campeon .texto { display: flex; flex-direction: column; }
+  .campeon .nombre { display: block; font-size: 12px; font-weight: 800; text-transform: uppercase; color: var(--txt); white-space: nowrap; }
+  .campeon .estilo { display: block; font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--txt-tenue); white-space: nowrap; }
+  .eje { display: flex; flex-direction: column; gap: 5px; }
+  .eje .rol { text-align: center; font-size: 11px; font-weight: 900; letter-spacing: 0.34em; text-transform: uppercase; color: var(--txt-suave); }
+  .barra { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; gap: 8px; }
+  .barra .pista { height: 7px; border-radius: 6px; background: var(--superficie); overflow: hidden; display: flex; }
+  .barra .pista.izq { justify-content: flex-end; }
+  .barra .pista i { display: block; height: 100%; border-radius: 6px; }
+  .barra .pista.izq i { background: linear-gradient(90deg, rgba(87,165,255,0.35), var(--azul)); }
+  .barra .pista.der i { background: linear-gradient(90deg, var(--rojo), rgba(255,95,95,0.35)); }
+  .barra .nombre-eje { text-align: center; font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--txt-tenue); }
+  .ventaja { text-align: center; font-size: 10.5px; font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; }
+  .ventaja.azul { color: var(--azul-txt); }
+  .ventaja.rojo { color: var(--rojo-txt); }
+  .ventaja.par { color: var(--txt-tenue); }
+
+  /* ── Comparación del carril ── */
+  .comparacion { margin-top: 12px; display: grid; grid-template-columns: 1fr 320px 1fr; align-items: center; gap: 16px; }
+  .comparacion .barra .pista { height: 10px; }
+  .insights { margin-top: 10px; display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+  .insight { display: flex; align-items: center; gap: 7px; border: 1px solid var(--linea); background: var(--superficie); border-radius: 9px; padding: 6px 11px; }
+  .insight .etq { font-size: 8.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--txt-tenue); }
+  .insight b { font-size: 12.5px; font-weight: 900; text-transform: uppercase; color: var(--txt); }
+  .insight.azul b { color: var(--azul-txt); }
+  .insight.rojo b { color: var(--rojo-txt); }
+
+  /* ── Pie ── */
+  .pie { margin-top: 10px; display: flex; align-items: center; gap: 20px; }
+  .favorito { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+  .favorito .etq { font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--txt-suave); white-space: nowrap; }
+  .favorito .pista { flex: 1; height: 11px; border-radius: 8px; overflow: hidden; background: var(--superficie); display: flex; }
+  .favorito .pista i { display: block; height: 100%; }
+  .favorito .pista i.azul { background: linear-gradient(90deg, var(--azul), #7cb8ff); }
+  .favorito .pista i.rojo { background: linear-gradient(90deg, #ff8a8a, var(--rojo)); }
+  .favorito .pct { font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 18px; white-space: nowrap; color: var(--txt); }
+  .frases { display: flex; flex-direction: column; gap: 2px; max-width: 560px; }
+  .frases span { font-size: 10px; color: var(--txt-suave); }
+  .fuente { text-align: right; font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--txt-tenue); white-space: nowrap; }
+
+  .nav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .nav .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--superficie); border: 1px solid var(--linea); }
+  .nav .punto.on { background: #ff6b1a; border-color: #ff6b1a; box-shadow: 0 0 10px rgba(255,107,26,0.6); }
+  .nav .texto { margin-left: 8px; font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--txt-tenue); }
+  .progreso { margin-top: 8px; height: 4px; border-radius: 4px; background: var(--superficie); overflow: hidden; }
+  .progreso i { display: block; height: 100%; width: 0; background: #ff6b1a; }
+  .progreso.activo i { animation: avanza linear forwards; }
+
+  .cargando { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: var(--fondo); z-index: 5; }
+  .cargando .caja { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .cargando .aro { width: 70px; height: 70px; border-radius: 50%; border: 4px solid var(--linea); border-top-color: #ff6b1a; animation: gira 1s linear infinite; }
+  .cargando b { font-family: "Arial Black", "Inter", system-ui, sans-serif; font-size: 24px; text-transform: uppercase; color: var(--txt); }
+  .cargando small { font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--txt-suave); }
+
+  .oculto { display: none !important; }
+
+  @keyframes entra { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  @keyframes avanza { from { width: 0; } to { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <span class="rejilla"></span>
+  <div class="filete"></div>
+
+  <div class="marco">
+    <header class="cabecera">
+      <div class="competicion" id="competicion"></div>
+      <div class="titulo">
+        <div class="etiqueta" id="ronda">Previa al partido</div>
+        <h1 id="titulo-slide">Análisis pre game</h1>
+      </div>
+      <div class="marcador" id="marcador"></div>
+    </header>
+
+    <div class="lienzo" id="lienzo"></div>
+
+    <div class="pie">
+      <div class="favorito" id="favorito"></div>
+      <div class="frases" id="frases"></div>
+      <div class="fuente" id="fuente"></div>
+    </div>
+
+    <div class="nav" id="nav"></div>
+    <div class="progreso" id="progreso"><i></i></div>
+  </div>
+
+  <div class="cargando" id="cargando">
+    <div class="caja">
+      <span class="aro"></span>
+      <b>Analizando jugadores…</b>
+      <small id="progreso-txt">0 / 10</small>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  if (params.get('tema') === 'claro') document.body.classList.add('tema-claro');
+  var demo = params.has('demo');
+  var auto = params.get('auto') === '1';
+  var seg = Math.max(5, Math.min(180, parseInt(params.get('seg') || '20', 10) || 20));
+  var solo = (params.get('solo') || '').toLowerCase();
+  var ROLES = ['TOP', 'JUN', 'MID', 'BOT', 'SUP'];
+  var SLIDES = ['TOP', 'JUN', 'MID', 'BOT', 'SUP', 'general'];
+  var ETIQUETA = { TOP: 'Top', JUN: 'Jungla', MID: 'Mid', BOT: 'Bot', SUP: 'Soporte', general: 'General' };
+  var SUB = { TOP: 'Carril superior', JUN: 'Jungla', MID: 'Carril central', BOT: 'Tirador', SUP: 'Soporte', general: 'Resumen de los diez jugadores' };
+  var EJES = [['rango', 'Rango'], ['maestria', 'Maestría'], ['forma', 'Forma']];
+
+  var indice = 0;
+  if (solo) {
+    var pos = SLIDES.indexOf(solo);
+    if (pos >= 0) indice = pos;
+  }
+
+  var datos = null;
+  var firma = '';
+
+  var elCompeticion = document.getElementById('competicion');
+  var elRonda = document.getElementById('ronda');
+  var elTitulo = document.getElementById('titulo-slide');
+  var elMarcador = document.getElementById('marcador');
+  var elLienzo = document.getElementById('lienzo');
+  var elFavorito = document.getElementById('favorito');
+  var elFrases = document.getElementById('frases');
+  var elFuente = document.getElementById('fuente');
+  var elNav = document.getElementById('nav');
+  var elProgreso = document.getElementById('progreso');
+  var elProgresoTxt = document.getElementById('progreso-txt');
+  var elCargando = document.getElementById('cargando');
+
+  function esc(texto) {
+    return String(texto == null ? '' : texto).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function puntos(n) {
+    n = Number(n) || 0;
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+    if (n >= 1000) return Math.round(n / 1000) + 'k';
+    return String(n);
+  }
+  function porcentaje(n) { return n == null ? '—' : Math.round(Number(n) * 100) + '%'; }
+  function inicial(nick) { return (nick || '?').charAt(0).toUpperCase(); }
+  function retrato(jugador) {
+    return jugador.foto ? '<img src="' + esc(jugador.foto) + '" alt="" />' : '<span>' + esc(inicial(jugador.nick)) + '</span>';
+  }
+  function haceDias(marca) {
+    if (!marca) return '—';
+    var dias = Math.max(0, Math.round((Date.now() - Number(marca)) / 86400000));
+    if (dias <= 0) return 'hoy';
+    if (dias === 1) return 'ayer';
+    return 'hace ' + dias + ' d';
+  }
+  function chip(valor, etiqueta, destaca) {
+    return '<span class="chip' + (destaca ? ' destaca' : '') + '"><b>' + esc(valor) + '</b><span>' + esc(etiqueta) + '</span></span>';
+  }
+
+  function cabecera(analisis, titulo) {
+    var equipos = analisis.equipos || {};
+    var azul = equipos.azul || {};
+    var rojo = equipos.rojo || {};
+    elCompeticion.innerHTML = (analisis.competicionLogo ? '<img src="' + esc(analisis.competicionLogo) + '" alt="" />' : '') +
+      (analisis.competicion ? '<span>' + esc(analisis.competicion) + '</span>' : '');
+    elRonda.textContent = analisis.ronda || 'Previa al partido';
+    elTitulo.textContent = titulo;
+    var escudo = function (equipo, lado) {
+      var contenido = equipo.logo ? '<img src="' + esc(equipo.logo) + '" alt="" />' : '<span>' + esc((equipo.siglas || equipo.nombre || '?').slice(0, 3).toUpperCase()) + '</span>';
+      return '<span class="equipo-mini ' + lado + '"><span class="escudo">' + contenido + '</span>' +
+        '<span><b>' + esc(equipo.nombre || '') + '</b><small>' + esc(equipo.siglas || '') + '</small></span></span>';
+    };
+    var serie = String(analisis.serie || '0-0').split('-');
+    elMarcador.innerHTML = escudo(azul, 'azul') +
+      '<span class="serie"><span class="bo">Mejor de ' + esc(analisis.bo || 3) + '</span><span class="cifra">' +
+      esc(serie[0] || '0') + ' <i>—</i> ' + esc(serie[1] || '0') + '</span></span>' + escudo(rojo, 'rojo');
+  }
+
+  function barras(azul, rojo) {
+    return EJES.map(function (par) {
+      var av = azul.ejes ? azul.ejes[par[0]] : null;
+      var rv = rojo.ejes ? rojo.ejes[par[0]] : null;
+      var aw = av == null ? 0 : Math.max(0, Math.min(100, av));
+      var rw = rv == null ? 0 : Math.max(0, Math.min(100, rv));
+      return '<div class="barra">' +
+        '<span class="pista izq"><i style="width:' + aw + '%"></i></span>' +
+        '<span class="nombre-eje">' + par[1] + '</span>' +
+        '<span class="pista der"><i style="width:' + rw + '%"></i></span></div>';
+    }).join('');
+  }
+
+  function navHtml() {
+    elNav.innerHTML = SLIDES.map(function (s, i) {
+      return '<span class="punto' + (i === indice ? ' on' : '') + '"></span>';
+    }).join('') + '<span class="texto">' + esc(ETIQUETA[SLIDES[indice]]) + (auto ? ' · auto ' + seg + 's' : '') + '</span>';
+    if (auto) {
+      elProgreso.classList.remove('activo');
+      void elProgreso.offsetWidth;
+      elProgreso.querySelector('i').style.animationDuration = seg + 's';
+      elProgreso.classList.add('activo');
+    }
+  }
+
+  function favoritoHtml(analisis) {
+    var resumen = analisis.resumen || {};
+    var pct = Math.max(0, Math.min(100, Number(resumen.favoritoPct) || 50));
+    elFavorito.innerHTML = '<span class="etq">Favorito</span>' +
+      '<span class="pista"><i class="azul" style="width:' + pct + '%"></i><i class="rojo" style="width:' + (100 - pct) + '%"></i></span>' +
+      '<span class="pct">' + esc(resumen.favorito === 'par' ? 'Parejo' : (resumen.favorito === 'rojo' ? 'Rojo ' + (100 - pct) : 'Azul ' + pct) + '%') + '</span>';
+    elFrases.innerHTML = (resumen.frases || []).slice(0, 4).map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('');
+  }
+
+  /* ── General ── */
+  function carrilHtml(carril) {
+    return '<div class="carril">' +
+      '<div class="lado azul"><span class="retrato">' + retrato(carril.azul || {}) + '</span>' +
+        '<span class="quien"><b>' + esc((carril.azul || {}).nick || 'Por definir') + '</b><span>' + esc((carril.azul || {}).tieneCuenta ? ((carril.azul || {}).rango || 'Sin rango') : 'sin cuenta Riot') + '</span></span>' +
+        campeonInline(carril.azul || {}) + '</div>' +
+      '<div class="eje"><div class="rol">' + esc(ETIQUETA[carril.rol] || carril.rol) + '</div>' +
+        barras(carril.azul || {}, carril.rojo || {}) +
+        '<div class="ventaja ' + esc((carril.ventaja || {}).lado || 'par') + '">' + esc((carril.ventaja || {}).etiqueta || '') + '</div></div>' +
+      '<div class="lado rojo"><span class="retrato">' + retrato(carril.rojo || {}) + '</span>' +
+        '<span class="quien"><b>' + esc((carril.rojo || {}).nick || 'Por definir') + '</b><span>' + esc((carril.rojo || {}).tieneCuenta ? ((carril.rojo || {}).rango || 'Sin rango') : 'sin cuenta Riot') + '</span></span>' +
+        campeonInline(carril.rojo || {}) + '</div></div>';
+  }
+  function campeonInline(jugador) {
+    var c = jugador.campeon || {};
+    var icono = c.icono ? '<img src="' + esc(c.icono) + '" alt="" />' : '<span>' + esc((c.nombre || '—').slice(0, 6)) + '</span>';
+    return '<span class="campeon"><span class="icono">' + icono + '</span>' +
+      '<span class="texto"><span class="nombre">' + esc(c.nombre || 'Sin pick') + '</span><span class="estilo">' + esc((c.tags || []).slice(0, 2).join(' · ') || '—') + '</span></span></span>';
+  }
+  function pintarGeneral(analisis) {
+    elLienzo.innerHTML = '<div class="tablero">' + (analisis.carriles || []).map(carrilHtml).join('') + '</div>';
+    favoritoHtml(analisis);
+    elFrases.classList.remove('oculto');
+  }
+
+  /* ── Ficha por jugador (detallada) ── */
+  function panelHtml(jugador, lado) {
+    var forma = jugador.forma || {};
+    var m = jugador.maestria || {};
+    var rd = jugador.rangoDatos || {};
+    var victorias = forma.victorias, partidas = forma.partidas;
+    var wr = victorias != null && partidas ? Math.round(victorias / partidas * 100) + '%' : '—';
+    var historial = (forma.detalle || []).slice(0, 5).map(function (p) {
+      var ic = p.icono ? '<img src="' + esc(p.icono) + '" alt="" />' : esc((p.campeon || '?').slice(0, 3));
+      return '<div class="fila-partida ' + (p.gano ? 'gano' : 'perdio') + '">' +
+        '<span class="ic">' + ic + '</span>' +
+        '<span class="cp">' + esc(p.campeon || '—') + '</span>' +
+        '<span class="kda">' + esc(p.kda) + ' KDA</span>' +
+        '<span class="cs">' + esc(p.csMin) + ' cs</span>' +
+        '<span class="res">' + (p.gano ? 'V' : 'D') + '</span></div>';
+    }).join('');
+
+    return '<section class="panel ' + (lado === 'rojo' ? 'rojo' : 'azul') + '">' +
+      '<div class="panel-cab">' +
+        '<span class="foto">' + retrato(jugador) + '</span>' +
+        '<span class="datos">' +
+          '<span class="nick">' + esc(jugador.nick || 'Por definir') + '</span>' +
+          '<span class="real">' + esc((jugador.cuenta || '').split('#')[0] || 'Sin nombre') + (jugador.pais ? ' · ' + esc(jugador.pais) : '') + ' · Nivel ' + esc(jugador.nivel || '—') + '</span>' +
+          '<span class="cuenta">' + esc(jugador.cuenta || 'sin cuenta Riot en el directorio') + '</span>' +
+        '</span>' +
+        '<span class="score"><b>' + esc(Math.round(jugador.compuesto || 0)) + '</b><span>Compuesto</span></span>' +
+      '</div>' +
+
+      '<div class="panel-rejilla">' +
+        '<div class="bloque"><div class="etq">Campeón</div>' +
+          '<div class="champ">' +
+            '<span class="icono">' + ((jugador.campeon || {}).icono ? '<img src="' + esc((jugador.campeon || {}).icono) + '" alt="" />' : esc(((jugador.campeon || {}).nombre || '—').slice(0, 6))) + '</span>' +
+            '<span><span class="nombre">' + esc((jugador.campeon || {}).nombre || 'Sin pick') + '</span>' +
+            '<span class="estilo">' + esc(((jugador.campeon || {}).tags || []).slice(0, 3).join(' · ') || '—') + '</span></span>' +
+          '</div>' +
+          '<div class="chips">' +
+            chip('M' + (m.nivel || 0), 'Maestría', (m.nivel || 0) >= 7) +
+            chip(puntos(m.puntos), 'Puntos') +
+            chip(puntos(jugador.maestriaTotal), 'Total') +
+            chip(forma.winrateCampeon != null ? porcentaje(forma.winrateCampeon) : '—', 'WR campeón (' + (forma.campeonPartidas || 0) + ')') +
+            chip(haceDias(m.ultima), 'Última vez') +
+          '</div>' +
+        '</div>' +
+        '<div class="bloque"><div class="etq">Rango de solitario</div>' +
+          '<div class="grande">' + esc(jugador.rango || 'Sin clasificar') + '</div>' +
+          '<div class="medio">' + (rd.wins != null ? (esc(rd.wins) + 'V · ' + esc(rd.losses) + 'D · ' + esc(porcentaje(rd.wins / Math.max(1, (Number(rd.wins) || 0) + (Number(rd.losses) || 0)))) + ' WR · ' + esc(rd.lp) + ' LP') : 'Sin datos de rango') + '</div>' +
+          '<div class="chips">' +
+            chip(rachaTexto(forma.racha), 'Racha') +
+            chip(forma.consistencia != null ? Math.round(forma.consistencia * 100) + '%' : '—', 'Consistencia') +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="bloque forma"><div class="etq">Forma reciente · últimas ' + (partidas || 0) + ' en solitario</div>' +
+        '<div class="chips">' +
+          chip((victorias != null ? victorias + '/' + partidas : '—'), 'Victorias', wr !== '—' && (victorias / partidas) >= 0.6) +
+          chip(forma.kda != null ? forma.kda : '—', 'KDA') +
+          chip(forma.csMin != null ? forma.csMin : '—', 'CS/min') +
+          chip(forma.oroMin != null ? forma.oroMin : '—', 'Oro/min') +
+          chip(forma.danoMin != null ? puntos(forma.danoMin) : '—', 'Daño/min') +
+          chip(forma.visionMin != null ? forma.visionMin : '—', 'Visión/min') +
+        '</div>' +
+        (historial ? '<div class="historial">' + historial + '</div>' : '') +
+      '</div>' +
+    '</section>';
+  }
+  function rachaTexto(racha) {
+    var n = Number(racha) || 0;
+    if (n === 0) return '—';
+    return Math.abs(n) + (n > 0 ? 'V' : 'D');
+  }
+
+  function insightsHtml(carril) {
+    var ma = (carril.azul.maestria || {}).puntos;
+    var mr = (carril.rojo.maestria || {}).puntos;
+    var fa = carril.azul.forma || {};
+    var fr = carril.rojo.forma || {};
+    var lado = carril.ventaja.lado || 'par';
+    return '<div class="insights">' +
+      '<span class="insight ' + esc(lado === 'par' ? '' : lado) + '"><span class="etq">Ventaja</span><b>' + esc(carril.ventaja.etiqueta || '') + '</b></span>' +
+      '<span class="insight"><span class="etq">Rango</span><b>' + esc(carril.azul.rango || '—') + ' vs ' + esc(carril.rojo.rango || '—') + '</b></span>' +
+      '<span class="insight"><span class="etq">Maestría</span><b>' + esc(puntos(ma)) + ' vs ' + esc(puntos(mr)) + '</b></span>' +
+      '<span class="insight"><span class="etq">Forma</span><b>' + esc((fa.victorias != null ? fa.victorias + '/' + fa.partidas : '—') + ' · KDA ' + (fa.kda != null ? fa.kda : '—')) + ' vs ' + esc((fr.victorias != null ? fr.victorias + '/' + fr.partidas : '—') + ' · KDA ' + (fr.kda != null ? fr.kda : '—')) + '</b></span>' +
+    '</div>';
+  }
+
+  function pintarRol(analisis, rol) {
+    var carril = (analisis.carriles || []).filter(function (c) { return c.rol === rol; })[0];
+    if (!carril) { pintarGeneral(analisis); return; }
+    elLienzo.innerHTML =
+      '<div class="rol-titulo"><div class="nombre">' + esc(ETIQUETA[rol]) + '</div><div class="sub">' + esc(SUB[rol] || '') + '</div></div>' +
+      '<div class="paneles">' + panelHtml(carril.azul, 'azul') + panelHtml(carril.rojo, 'rojo') + '</div>' +
+      '<div class="comparacion">' +
+        '<div class="lado azul" style="justify-content:flex-end"><span class="quien" style="text-align:right"><b>' + esc(carril.azul.nick || '') + '</b><span>compuesto ' + esc(Math.round(carril.azul.compuesto || 0)) + '</span></span></div>' +
+        '<div><div class="eje"><div class="rol">Comparativa</div>' + barras(carril.azul, carril.rojo) + '<div class="ventaja ' + esc(carril.ventaja.lado) + '">' + esc(carril.ventaja.etiqueta || '') + '</div></div></div>' +
+        '<div class="lado rojo"><span class="quien"><b>' + esc(carril.rojo.nick || '') + '</b><span>compuesto ' + esc(Math.round(carril.rojo.compuesto || 0)) + '</span></span></div>' +
+      '</div>' +
+      insightsHtml(carril);
+    favoritoHtml(analisis);
+    elFrases.classList.add('oculto');
+  }
+
+  function render() {
+    if (!datos) return;
+    var clave = String(datos.actualizado || '') + '|' + indice + '|' + (auto ? 'auto' : 'manual');
+    if (clave === firma) return;
+    firma = clave;
+    var slide = SLIDES[indice];
+    cabecera(datos, slide === 'general' ? 'Análisis pre game' : 'Análisis · ' + ETIQUETA[slide]);
+    if (slide === 'general') pintarGeneral(datos); else pintarRol(datos, slide);
+    navHtml();
+    var fecha = datos.actualizado ? new Date(datos.actualizado * 1000) : null;
+    elFuente.textContent = (datos.fuente ? 'Fuente: ' + datos.fuente + ' · ' : '') +
+      (fecha ? fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : '');
+  }
+
+  function avanzar() { indice = (indice + 1) % SLIDES.length; render(); }
+
+  function consultar() {
+    fetch('/api/analisis' + (demo ? '?demo=1' : ''), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (respuesta) {
+        if (!respuesta) return;
+        var estado = respuesta.estado || respuesta;
+        if (respuesta.analisis) {
+          elCargando.classList.add('oculto');
+          datos = respuesta.analisis;
+          render();
+        } else if (estado.ocupado || (estado.progreso || 0) > 0) {
+          elCargando.classList.remove('oculto');
+          elProgresoTxt.textContent = Math.round((estado.progreso || 0) * 20) + ' / 10 jugadores';
+        } else {
+          elCargando.classList.remove('oculto');
+          elProgresoTxt.textContent = 'Esperando picks del draft…';
+        }
+      })
+      .catch(function () {});
+  }
+
+  consultar();
+  setInterval(consultar, demo ? 100000 : 2500);
+  if (auto) setInterval(avanzar, seg * 1000);
+})();
+</script>
+</body>
+</html>

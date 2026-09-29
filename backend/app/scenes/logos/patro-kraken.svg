@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Kraken Cola">
+  <rect width="800" height="450" fill="#04262c"/>
+  <circle cx="400" cy="176" r="86" fill="none" stroke="#1fc9ba" stroke-width="13"/>
+  <path d="M400,120 a56,56 0 1 0 56,56" fill="none" stroke="#1fc9ba" stroke-width="13" stroke-linecap="round"/>
+  <path d="M352,236 q-16,44 10,84" fill="none" stroke="#1fc9ba" stroke-width="11" stroke-linecap="round"/>
+  <path d="M400,248 q0,48 0,74" fill="none" stroke="#1fc9ba" stroke-width="11" stroke-linecap="round"/>
+  <path d="M448,236 q16,44 -10,84" fill="none" stroke="#1fc9ba" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="382" cy="164" r="9" fill="#04262c"/>
+  <circle cx="418" cy="164" r="9" fill="#04262c"/>
+  <text x="400" y="352" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-weight="900"
+        font-size="58" letter-spacing="6" fill="#ffffff">KRAKEN</text>
+  <text x="400" y="392" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700"
+        font-size="22" letter-spacing="22" fill="#1fc9ba">COLA</text>
+</svg>

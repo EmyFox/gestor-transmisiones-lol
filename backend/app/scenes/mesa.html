@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>OBS FOX · Mesa de análisis</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .marco { position: absolute; inset: 0; padding: 64px 96px 136px; display: flex; flex-direction: column; }
+
+  .cabecera { display: flex; align-items: flex-start; justify-content: space-between; }
+  .cabecera .reloj { font-family: var(--fuente-titulo); font-size: 40px; }
+
+  .bloque-titulo { margin-top: 34px; }
+  .bloque-titulo h1 { margin-top: 14px; font-size: 76px; }
+
+  /* El cuerpo cambia de forma según cuántos analistas haya. */
+  .cuerpo { flex: 1; min-height: 0; display: grid; gap: 56px; margin-top: 40px; align-items: start; }
+  .cuerpo[data-layout="dos"] { grid-template-columns: 1.05fr 1fr; align-items: center; }
+  .cuerpo[data-layout="ancho"] { display: flex; flex-direction: column; justify-content: center; gap: 40px; }
+
+  /* ── Lectura del juego ─────────────────────────────────────────────── */
+  .lectura h2 { display: flex; align-items: baseline; gap: 14px; font-size: 14px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gris); }
+  .lectura h2 .fuente { font-size: 11px; letter-spacing: 0.24em; color: var(--naranja-osc); }
+  .lectura h2 .fuente:empty { display: none; }
+  .lectura__lista { margin-top: 22px; display: flex; flex-direction: column; gap: 22px; }
+  .cuerpo[data-layout="ancho"] .lectura__lista {
+    display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 28px; margin-top: 16px;
+  }
+  .dato__top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .dato__nombre { font-size: 15px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+  .dato__valor { font-family: var(--fuente-titulo); font-size: 24px; color: var(--naranja); }
+  .dato__valor.azul { color: #2f7fd6; }
+  .dato__valor.rojo { color: #cc3b3b; }
+  .dato__valor.par { color: var(--gris); }
+  .dato .pista { height: 6px; }
+  .dato:not(.dato--duelo) .pista i { animation: crecer-barra 1.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .cuerpo[data-layout="ancho"] .dato__nombre { font-size: 13px; }
+
+  /* Barra comparativa azul vs rojo (lectura automática de la partida). */
+  .dato--duelo .pista--duelo { display: flex; background: transparent; overflow: visible; }
+  .pista--duelo i { position: static; height: 100%; transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+  .pista--duelo i.azul { background: linear-gradient(90deg, #7cb8ff, #2f7fd6); border-radius: 6px 2px 2px 6px; }
+  .pista--duelo i.rojo { background: linear-gradient(90deg, #e24848, #ff8a8a); border-radius: 2px 6px 6px 2px; margin-left: 3px; }
+  .dato__detalle { margin-top: 7px; font-family: var(--fuente-titulo); font-size: 13px; letter-spacing: 0.08em; color: var(--gris); font-variant-numeric: tabular-nums; }
+  .cuerpo[data-layout="ancho"] .dato__detalle { font-size: 12px; }
+
+  /* ── Analistas con máscara ─────────────────────────────────────────── */
+  .analistas {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+    gap: 26px;
+    align-items: start;
+  }
+  .cuerpo[data-layout="dos"] .analistas { gap: 30px; }
+
+  .analista { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; }
+
+  .analista__nombre { font-family: var(--fuente-titulo); font-size: 20px; letter-spacing: 0.01em; text-transform: uppercase; }
+  .analistas[data-densidad="alta"] .analista__nombre { font-size: 16px; }
+  .analista__rol {
+    font-size: 12px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--naranja-osc);
+    padding-top: 2px;
+  }
+  .analistas[data-densidad="alta"] .analista__rol { font-size: 11px; letter-spacing: 0.2em; }
+
+  /* ── Modo cámaras: panel a la izquierda, cámaras a la derecha ─────── */
+  body.modo-camaras .stage { background: transparent; }
+  body.modo-camaras .marco {
+    inset: 28px auto 104px 28px;
+    width: calc(var(--zona-x, 1248px) - 56px);
+    padding: 40px 48px 32px;
+    background: linear-gradient(180deg, var(--blanco) 0%, var(--papel) 100%);
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(16, 17, 19, 0.10);
+  }
+  body.modo-camaras .cinta { right: calc(100% - var(--zona-x, 1248px)); }
+  body.modo-camaras .analistas { display: none; }
+  body.modo-camaras .cuerpo,
+  body.modo-camaras .cuerpo[data-layout="dos"],
+  body.modo-camaras .cuerpo[data-layout="ancho"] {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    margin-top: 22px;
+    gap: 0;
+  }
+  body.modo-camaras .cuerpo .lectura__lista {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 48px;
+    margin-top: 16px;
+  }
+  body.modo-camaras .bloque-titulo { margin-top: 22px; }
+  body.modo-camaras .bloque-titulo h1 { font-size: 62px; }
+  body.modo-camaras .pie { margin-top: 8px; gap: 18px; }
+  body.modo-camaras .duelo { gap: 12px; }
+  body.modo-camaras .duelo__lado { font-size: 15px; }
+  body.modo-camaras .duelo__escudo { width: 28px; height: 28px; }
+  body.modo-camaras .duelo__serie b { font-size: 19px; }
+
+  .camaras { position: absolute; inset: 0; pointer-events: none; }
+  .cam-tile { position: absolute; overflow: hidden; animation: sube 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .cam-tile__hueco { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+  .cam-tile--foto .cam-tile__hueco { background: var(--blanco); }
+  .cam-tile__demo {
+    background: linear-gradient(135deg, #181c2c 0%, #2c3350 100%);
+    color: rgba(255, 255, 255, 0.42);
+    font-family: var(--fuente-titulo);
+    font-size: 30px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .cam-tile__marco { position: absolute; inset: 0; border: 3px solid var(--naranja); }
+  .cam-tile--foto .cam-tile__marco { border-color: var(--linea-fuerte); }
+  .cam-tile__nombre {
+    font-family: var(--fuente-titulo); font-size: 26px; text-transform: uppercase;
+    letter-spacing: 0.01em; color: var(--tinta); text-align: center; padding: 0 18px;
+  }
+  .cam-tile--grupo .cam-tile__nombre { font-size: 20px; }
+  .cam-tile__rol {
+    font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--naranja-osc);
+    margin-top: -8px;
+  }
+  .cam-tile__vivo {
+    position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 8px;
+    padding: 7px 13px; background: var(--naranja); color: var(--blanco);
+    font-size: 11px; font-weight: 900; letter-spacing: 0.24em; text-transform: uppercase;
+  }
+  .cam-tile__vivo i { width: 8px; height: 8px; border-radius: 50%; background: var(--blanco); animation: pulso 1.6s ease-in-out infinite; }
+  .cam-tile__etiqueta {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 12px 16px 13px;
+    background: rgba(255, 255, 255, 0.94);
+    border-top: 3px solid var(--naranja);
+    text-align: center;
+  }
+  .cam-tile__etiqueta .nombres {
+    font-family: var(--fuente-titulo); font-size: 19px; text-transform: uppercase; color: var(--tinta);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cam-tile--grupo .cam-tile__etiqueta .nombres { font-size: 15px; }
+  .cam-tile__etiqueta .roles {
+    margin-top: 2px; font-size: 10.5px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--naranja-osc);
+  }
+
+  /* ── Pie ───────────────────────────────────────────────────────────── */
+  .pie { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+  .tema { font-size: 17px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gris); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tema b { color: var(--tinta); }
+
+  .duelo { display: flex; align-items: center; gap: 18px; flex-shrink: 0; }
+  .duelo__lado { display: flex; align-items: center; gap: 9px; font-family: var(--fuente-titulo); font-size: 18px; text-transform: uppercase; color: var(--tinta); }
+  .duelo__lado.rojo { flex-direction: row-reverse; }
+  .duelo__escudo {
+    width: 34px; height: 34px; border-radius: 8px; overflow: hidden; display: grid; place-items: center;
+    background: var(--papel); border: 1px solid var(--linea-fuerte);
+    font-family: var(--fuente-titulo); font-size: 11px; color: var(--gris);
+  }
+  .duelo__escudo img { width: 100%; height: 100%; object-fit: cover; }
+  .duelo__serie { text-align: center; }
+  .duelo__serie span { display: block; font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gris-claro); }
+  .duelo__serie b { display: block; font-family: var(--fuente-titulo); font-size: 22px; line-height: 1.1; color: var(--tinta); }
+  .duelo__serie b i { font-style: normal; color: var(--naranja); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="filete filete--arriba"></div>
+
+  <div class="marco">
+    <header class="cabecera">
+      <div class="marca entra entra--1"><i></i>ANÁHUAC <em>ESPORTS</em></div>
+      <div class="entra entra--2" style="text-align:right">
+        <div class="reloj" id="reloj">00:00</div>
+        <div class="migas" style="margin-top:8px" id="resumen">Mesa de análisis</div>
+      </div>
+    </header>
+
+    <div class="bloque-titulo entra entra--2">
+      <div class="etiqueta"><i></i> Segmento en directo</div>
+      <h1 class="titulo">Mesa de <span class="acento">análisis</span></h1>
+    </div>
+    <div class="linea-acento entra entra--3" style="width:220px;margin-top:18px"></div>
+
+    <div class="cuerpo" id="cuerpo" data-layout="ancho">
+      <section class="lectura entra entra--3" id="lectura">
+        <h2>Lectura del juego <span class="fuente" id="fuente"></span></h2>
+        <div class="lectura__lista" id="stats"></div>
+      </section>
+      <section class="analistas" id="analistas"></section>
+    </div>
+
+    <div class="pie">
+      <div class="tema entra entra--5">Tema: <b id="tema">Rotaciones y control de río</b></div>
+      <div class="duelo entra entra--5" id="duelo"></div>
+    </div>
+  </div>
+
+  <div class="cinta">
+    <div>
+      <span>Mesa de análisis</span><span>Anáhuac Esports</span><span>League of Legends</span><span>Datos en vivo</span>
+      <span>Mesa de análisis</span><span>Anáhuac Esports</span><span>League of Legends</span><span>Datos en vivo</span>
+    </div>
+  </div>
+
+  <div class="camaras" id="camaras"></div>
+</div>
+
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var demo = p.has('demo');
+  var uno = p.has('uno');
+
+  /* Los parámetros de URL mandan sobre la configuración guardada. */
+  function lista(clave) {
+    var v = p.get(clave);
+    return v ? v.split('|').map(function (t) { return t.trim(); }).filter(Boolean) : [];
+  }
+  var nombres = lista('nombres');
+  var roles = lista('roles');
+  var fotos = lista('fotos');
+  var formaForzada = (p.get('mascara') || '').toLowerCase();
+  var totalForzado = parseInt(p.get('analistas') || '', 10);
+  var temaForzado = p.get('tema') || '';
+
+  var cuerpo = document.getElementById('cuerpo');
+  var lectura = document.getElementById('lectura');
+  var contenedorStats = document.getElementById('stats');
+  var contenedorAnalistas = document.getElementById('analistas');
+  var contenedorCamaras = document.getElementById('camaras');
+  var elTema = document.getElementById('tema');
+  var elFuente = document.getElementById('fuente');
+  var elResumen = document.getElementById('resumen');
+  var elDuelo = document.getElementById('duelo');
+
+  var firmaAnalistas = '';
+  var firmaStats = '';
+  var firmaDuelo = '';
+  var firmaCamaras = '';
+  var statsPintados = [];
+
+  function esc(texto) {
+    return String(texto == null ? '' : texto).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* ── Analistas ────────────────────────────────────────────────────
+     La máscara, el tamaño y el acomodo se calculan según cuántos sean:
+       1–2 analistas  → dos columnas, máscaras grandes junto a los datos
+       3              → fila completa, máscara mediana
+       4–6            → fila completa más densa, máscaras y textos menores
+  -------------------------------------------------------------------- */
+  function analistasFinales(config) {
+    var lista = (config.analistas || []).slice(0, 6);
+    if (!lista.length) lista = [{ nombre: 'Analista 1', rol: 'Invitado', foto: '' }];
+    if (nombres.length) {
+      if (nombres.length > lista.length) {
+        while (lista.length < nombres.length) lista.push({ nombre: '', rol: '', foto: '' });
+      }
+      lista = lista.map(function (a, i) {
+        return {
+          nombre: nombres[i] || a.nombre,
+          rol: roles[i] || a.rol,
+          foto: fotos[i] || a.foto,
+        };
+      });
+    } else if (fotos.length || roles.length) {
+      lista = lista.map(function (a, i) {
+        return { nombre: a.nombre, rol: roles[i] || a.rol, foto: fotos[i] || a.foto };
+      });
+    }
+    var total = lista.length;
+    if (!isNaN(totalForzado)) total = Math.max(1, Math.min(6, totalForzado));
+    while (lista.length < total) lista.push({ nombre: 'Analista ' + (lista.length + 1), rol: 'Invitado', foto: '' });
+    return lista.slice(0, total);
+  }
+
+  function pintarAnalistas(config) {
+    var lista = analistasFinales(config);
+    var forma = formaForzada || config.mascara || 'circulo';
+    var clave = JSON.stringify([lista, forma]);
+    if (clave === firmaAnalistas) return;
+    firmaAnalistas = clave;
+
+    var total = lista.length;
+    cuerpo.dataset.layout = statsPintados.length ? (total <= 2 ? 'dos' : 'ancho') : 'ancho';
+    contenedorAnalistas.style.setProperty('--cols', String(total));
+    contenedorAnalistas.dataset.densidad = total >= 4 ? 'alta' : 'normal';
+    contenedorAnalistas.style.gap = total >= 5 ? '16px' : (total === 4 ? '20px' : '26px');
+
+    var tamano = total <= 2 ? 224 : (total === 3 ? 180 : (total === 4 ? 156 : 132));
+    var tamanoFoto = forma === 'diamante' ? Math.round(tamano * 0.92) : tamano;
+
+    contenedorAnalistas.innerHTML = '';
+    lista.forEach(function (analista, i) {
+      var nombre = analista.nombre || ('Analista ' + (i + 1));
+      var iniciales = nombre.split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
+
+      var card = document.createElement('article');
+      card.className = 'analista';
+      card.innerHTML =
+        '<div class="mascara' + (analista.foto ? '' : ' mascara--vacia') + '" data-forma="' + esc(forma) + '" style="--tam:' + tamanoFoto + 'px;animation-delay:' + (0.15 * i + 0.2) + 's">' +
+          '<div class="mascara__foto">' +
+            (analista.foto ? '<img src="' + esc(analista.foto) + '" alt="' + esc(nombre) + '" />' : '<span class="mascara__inicial">' + esc(iniciales) + '</span>') +
+          '</div>' +
+        '</div>' +
+        '<div><div class="analista__nombre">' + esc(nombre) + '</div>' +
+        '<div class="analista__rol">' + esc(analista.rol || 'Invitado') + '</div></div>';
+      contenedorAnalistas.appendChild(card);
+    });
+
+    elResumen.textContent = total + (total === 1 ? ' analista' : ' analistas') + ' · Anáhuac Esports';
+  }
+
+  /* ── Lectura del juego ────────────────────────────────────────────── */
+  function filaManual(stat, indice) {
+    var fila = document.createElement('div');
+    fila.className = 'dato';
+    fila.innerHTML =
+      '<div class="dato__top"><span class="dato__nombre">' + esc(stat.nombre) + '</span>' +
+      '<span class="dato__valor">0%</span></div>' +
+      '<div class="pista"><i style="--meta:' + stat.valor + '%;animation-delay:' + (indice * 0.15) + 's"></i></div>';
+    contenedorStats.appendChild(fila);
+
+    var salida = fila.querySelector('.dato__valor');
+    var actual = 0;
+    var paso = setInterval(function () {
+      actual += 1;
+      if (actual >= stat.valor) { actual = stat.valor; clearInterval(paso); }
+      salida.textContent = actual + '%';
+    }, 18);
+  }
+
+  function pintarStats(stats, fuente, aviso) {
+    statsPintados = stats || [];
+    var clave = JSON.stringify(statsPintados);
+    var etiquetas = { 'en vivo': 'En vivo', 'previa': 'Previa', 'manual': 'Manual', 'demo': 'Demo' };
+    elFuente.textContent = etiquetas[fuente] ? '· ' + etiquetas[fuente] : '';
+    elFuente.title = aviso || '';
+    lectura.style.display = statsPintados.length ? '' : 'none';
+    if (clave === firmaStats) return;
+    firmaStats = clave;
+
+    contenedorStats.innerHTML = '';
+    contenedorStats.style.setProperty('--n', String(Math.max(1, statsPintados.length)));
+
+    statsPintados.forEach(function (stat, i) {
+      if (!stat.comparativa) { filaManual(stat, i); return; }
+      var fila = document.createElement('div');
+      fila.className = 'dato dato--duelo';
+      fila.innerHTML =
+        '<div class="dato__top"><span class="dato__nombre">' + esc(stat.nombre) + '</span>' +
+        '<span class="dato__valor ' + esc(stat.lado || 'par') + '">' + stat.azul + '%</span></div>' +
+        '<div class="pista pista--duelo"><i class="azul" style="width:0%"></i><i class="rojo" style="width:0%"></i></div>' +
+        '<div class="dato__detalle">' + esc(stat.detalle || (stat.azul + ' – ' + stat.rojo)) + '</div>';
+      contenedorStats.appendChild(fila);
+      var barraAzul = fila.querySelector('.pista--duelo i.azul');
+      var barraRojo = fila.querySelector('.pista--duelo i.rojo');
+      window.requestAnimationFrame(function () {
+        barraAzul.style.width = stat.azul + '%';
+        barraRojo.style.width = stat.rojo + '%';
+      });
+    });
+  }
+
+  /* Actualiza en caliente las barras comparativas sin reiniciar animaciones. */
+  function actualizarStats(stats) {
+    if (!stats || stats.length !== statsPintados.length) return false;
+    var filas = contenedorStats.querySelectorAll('.dato--duelo');
+    if (filas.length !== stats.length) return false;
+    for (var i = 0; i < stats.length; i++) {
+      if (!stats[i].comparativa) return false;
+      if (filas[i].querySelector('.dato__nombre').textContent !== stats[i].nombre) return false;
+    }
+    stats.forEach(function (stat, i) {
+      var fila = filas[i];
+      var valor = fila.querySelector('.dato__valor');
+      valor.textContent = stat.azul + '%';
+      valor.className = 'dato__valor ' + (stat.lado || 'par');
+      fila.querySelector('.pista--duelo i.azul').style.width = stat.azul + '%';
+      fila.querySelector('.pista--duelo i.rojo').style.width = stat.rojo + '%';
+      var detalle = stat.detalle || (stat.azul + ' – ' + stat.rojo);
+      var nodo = fila.querySelector('.dato__detalle');
+      if (nodo.textContent !== detalle) nodo.textContent = detalle;
+    });
+    firmaStats = JSON.stringify(stats);
+    statsPintados = stats;
+    return true;
+  }
+
+  /* ── Zona de cámaras ──────────────────────────────────────────────
+     La geometría la calcula el backend (coordenadas del lienzo 1920 × 1080)
+     para que coincida píxel a píxel con las fuentes de cámara en OBS.
+  -------------------------------------------------------------------- */
+  function pintarCamaras(cam, config) {
+    var activo = Boolean(cam && cam.activo);
+    document.body.classList.toggle('modo-camaras', activo);
+    if (!activo) {
+      if (firmaCamaras) contenedorCamaras.innerHTML = '';
+      firmaCamaras = '';
+      document.body.style.removeProperty('--zona-x');
+      return;
+    }
+    var zona = cam.zona || {};
+    if (zona.x) document.body.style.setProperty('--zona-x', zona.x + 'px');
+
+    var forma = formaForzada || config.mascara || 'circulo';
+    var clave = JSON.stringify([cam.tiles, forma, cam.demo]);
+    if (clave === firmaCamaras) return;
+    firmaCamaras = clave;
+
+    contenedorCamaras.innerHTML = '';
+    (cam.tiles || []).forEach(function (tile, i) {
+      var esCamara = Boolean(tile.camara);
+      var caja = document.createElement('div');
+      caja.className = 'cam-tile ' + (esCamara ? 'cam-tile--camara' : 'cam-tile--foto') + (tile.compartida ? ' cam-tile--grupo' : '');
+      caja.style.cssText = 'left:' + tile.x + 'px;top:' + tile.y + 'px;width:' + tile.w + 'px;height:' + tile.h + 'px;animation-delay:' + (0.12 * i + 0.15) + 's';
+
+      var html = '';
+      if (esCamara) {
+        html += '<div class="cam-tile__hueco' + (cam.demo ? ' cam-tile__demo' : '') + '">' +
+          (cam.demo ? '<span>Cámara en vivo</span><span style="font-size:14px;letter-spacing:0.3em">Vista previa del diseño</span>' : '') +
+          '</div>';
+        html += '<div class="cam-tile__vivo"><i></i>En cámara</div>';
+      } else {
+        var analista = (tile.analistas || [])[0] || {};
+        var inicial = (analista.nombre || '?').charAt(0).toUpperCase();
+        var tam = Math.max(120, Math.min(Math.round(tile.h * 0.42), Math.round(tile.w * 0.62), 260));
+        html += '<div class="cam-tile__hueco">' +
+          '<div class="mascara' + (analista.foto ? '' : ' mascara--vacia') + '" data-forma="' + esc(forma) + '" style="--tam:' + tam + 'px">' +
+            '<div class="mascara__foto">' +
+              (analista.foto ? '<img src="' + esc(analista.foto) + '" alt="" />' : '<span class="mascara__inicial">' + esc(inicial) + '</span>') +
+            '</div>' +
+          '</div>' +
+          '<div class="cam-tile__nombre">' + esc(analista.nombre || 'Por definir') + '</div>' +
+          '<div class="cam-tile__rol">' + esc(analista.rol || 'Invitado') + '</div>' +
+          '</div>';
+      }
+      html += '<div class="cam-tile__marco"></div>';
+      if (esCamara) {
+        var nombres = (tile.analistas || []).map(function (a) { return a.nombre || 'Por definir'; });
+        var roles = (tile.analistas || []).map(function (a) { return a.rol || 'Invitado'; });
+        html += '<div class="cam-tile__etiqueta"><div class="nombres">' + esc(nombres.join(' · ')) + '</div>' +
+          '<div class="roles">' + esc(roles.join(' · ')) + '</div></div>';
+      }
+      caja.innerHTML = html;
+      contenedorCamaras.appendChild(caja);
+    });
+  }
+
+  /* ── Enfrentamiento y tema ────────────────────────────────────────── */
+  function pintarDuelo(datos) {
+    var clave = JSON.stringify([datos.equipos, datos.serie, datos.bo]);
+    if (clave === firmaDuelo) return;
+    firmaDuelo = clave;
+    var escudo = function (equipo) {
+      var siglas = equipo.siglas || (equipo.nombre || '?').slice(0, 3).toUpperCase();
+      return '<span class="duelo__escudo">' + (equipo.logo ? '<img src="' + esc(equipo.logo) + '" alt="" />' : esc(siglas.slice(0, 3))) + '</span>';
+    };
+    var azul = datos.equipos.azul || {};
+    var rojo = datos.equipos.rojo || {};
+    var serie = String(datos.serie || '0-0').split('-');
+    elDuelo.innerHTML =
+      '<span class="duelo__lado azul">' + escudo(azul) + esc(azul.siglas || azul.nombre || 'Azul') + '</span>' +
+      '<span class="duelo__serie"><span>Serie · BO' + esc(datos.bo || 3) + '</span><b>' + esc(serie[0] || '0') + ' <i>—</i> ' + esc(serie[1] || '0') + '</b></span>' +
+      '<span class="duelo__lado rojo">' + escudo(rojo) + esc(rojo.siglas || rojo.nombre || 'Rojo') + '</span>';
+  }
+
+  function pintar(datos) {
+    var config = datos.config || {};
+    elTema.textContent = temaForzado || config.tema || 'Rotaciones y control de río';
+    var stats = datos.stats || [];
+    if (!actualizarStats(stats)) pintarStats(stats, datos.fuente || '', datos.aviso || '');
+    pintarAnalistas(config);
+    pintarCamaras(datos.camaras, config);
+    pintarDuelo(datos);
+  }
+
+  function consultar() {
+    var consulta = '';
+    if (demo) consulta += '?demo=1';
+    if (uno) consulta += (consulta ? '&' : '?') + 'uno=1';
+    fetch('/api/mesa' + consulta, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (datos) { if (datos) pintar(datos); })
+      .catch(function () { /* sin API la escena conserva lo último pintado */ });
+  }
+
+  /* ── Reloj ────────────────────────────────────────────────────────── */
+  function dos(n) { return String(n).padStart(2, '0'); }
+  var reloj = document.getElementById('reloj');
+  setInterval(function () {
+    var d = new Date();
+    reloj.textContent = dos(d.getHours()) + ':' + dos(d.getMinutes());
+  }, 1000);
+
+  consultar();
+  setInterval(consultar, 5000);
+})();
+</script>
+<script src="cinta.js"></script>
+</body>
+</html>

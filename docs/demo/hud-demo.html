@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FOX OBS · Demo HUD in game</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, "Segoe UI", Arial, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #080e14; color: #e6edf2; }
+    header { max-width: 1640px; margin: 0 auto; padding: 24px 24px 18px; display: flex; align-items: end; justify-content: space-between; gap: 28px; }
+    .eyebrow { color: #ff9a47; font-size: 11px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
+    h1 { margin: 5px 0 5px; font-size: clamp(22px, 2.7vw, 34px); letter-spacing: -.04em; line-height: 1.08; }
+    header p { margin: 0; color: #99aab4; font-size: 13px; }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    .actions button, .actions a { appearance: none; border: 1px solid #37505d; border-radius: 5px; background: #10202b; color: #e6edf2; font: 700 12px/1.2 inherit; padding: 11px 14px; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+    .actions button:hover, .actions a:hover { background: #1a3441; border-color: #6c8c9b; }
+    .actions a { border-color: #d67a2f; color: #ffb67c; }
+    main { padding: 0 24px 30px; }
+    .viewport { position: relative; width: min(100%, 1600px); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: #182e2d; box-shadow: 0 0 0 1px #42616a, 0 24px 75px #0009; }
+    .stage { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    .field, .field svg, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .field { background: #1b302b; transition: filter .2s; }
+    .field svg { display: block; }
+    .field::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 17%, #07131926 72%, #02060982 100%), linear-gradient(0deg, #07101475, transparent 20%, transparent 80%, #07101465); }
+    .stage[data-tone="bright"] .field { filter: brightness(1.55) saturate(1.18); }
+    .stage[data-hud="hidden"] #overlay { opacity: 0; }
+    #overlay { display: block; object-fit: contain; pointer-events: none; }
+    .field-note { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1; padding: 8px 13px; color: #e4f1e7; background: #08161aba; border: 1px solid #adc2b458; font-size: 11px; font-weight: 800; letter-spacing: .17em; white-space: nowrap; text-transform: uppercase; }
+    .caption { max-width: 1600px; margin: 12px auto 0; display: flex; justify-content: space-between; gap: 14px; color: #8fa0a9; font-size: 12px; }
+    .caption strong { color: #d1e0e7; font-weight: 700; }
+    body.capture header, body.capture .caption { display: none; }
+    body.capture main { padding: 0; }
+    body.capture .viewport { width: 100vw; max-width: none; box-shadow: none; }
+    @media (max-width: 800px) { header { align-items: start; flex-direction: column; } .actions { justify-content: flex-start; } main { padding: 0 10px 20px; } .caption { flex-direction: column; gap: 3px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">FOX OBS / Laboratorio de emisión</div>
+      <h1>HUD in game · vista de prueba</h1>
+      <p>Captura transparente de la API local sobre un campo abstracto. El enlace abre el HUD en vivo.</p>
+    </div>
+    <div class="actions">
+      <button id="contrast" type="button" aria-pressed="false">Fondo más claro</button>
+      <button id="detail" type="button" aria-pressed="false">Panel detallado</button>
+      <button id="visibility" type="button" aria-pressed="true">Ocultar HUD</button>
+      <a id="overlay-link" target="_blank" rel="noopener">Abrir HUD solo ↗</a>
+    </div>
+  </header>
+  <main>
+    <div class="viewport" id="viewport">
+      <div class="stage" id="stage" data-tone="dark" data-hud="visible">
+        <div class="field" aria-hidden="true">
+          <svg viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="ground"><stop stop-color="#3b5640"/><stop offset=".62" stop-color="#223a30"/><stop offset="1" stop-color="#142b2b"/></radialGradient>
+              <linearGradient id="river" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#2e6775"/><stop offset=".5" stop-color="#1c4e66"/><stop offset="1" stop-color="#294c5e"/></linearGradient>
+              <linearGradient id="lane" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8dc0c7" stop-opacity=".35"/><stop offset=".5" stop-color="#b9cba6" stop-opacity=".11"/><stop offset="1" stop-color="#dd9a88" stop-opacity=".33"/></linearGradient>
+              <pattern id="terrain" width="140" height="140" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M0 0H140M0 70H140" stroke="#b5d1af" stroke-opacity=".055" stroke-width="2"/><path d="M36 0V140M106 0V140" stroke="#071d21" stroke-opacity=".13" stroke-width="2"/></pattern>
+              <filter id="soft"><feGaussianBlur stdDeviation="44"/></filter>
+              <filter id="glow"><feGaussianBlur stdDeviation="9"/></filter>
+            </defs>
+            <rect width="1920" height="1080" fill="url(#ground)"/>
+            <rect width="1920" height="1080" fill="url(#terrain)"/>
+            <path d="M-90 275 C315 95 490 590 925 563 S1480 215 2010 610" fill="none" stroke="#041f2f" stroke-width="364" opacity=".62" filter="url(#soft)"/>
+            <path d="M-90 275 C315 95 490 590 925 563 S1480 215 2010 610" fill="none" stroke="url(#river)" stroke-width="248" opacity=".86"/>
+            <path d="M-90 275 C315 95 490 590 925 563 S1480 215 2010 610" fill="none" stroke="#79a5ad" stroke-width="3" opacity=".2"/>
+            <g fill="none" stroke="url(#lane)" stroke-width="24" stroke-linecap="round" opacity=".6">
+              <path d="M164 914 C268 860 475 863 643 712 S900 571 956 538 S1262 362 1462 206 S1677 180 1777 138"/>
+              <path d="M181 910 C410 808 618 560 970 546 S1518 383 1780 140"/>
+              <path d="M184 910 C372 903 503 997 810 946 S1172 762 1493 772 S1698 396 1778 144"/>
+            </g>
+            <g stroke="#a9cfa9" stroke-opacity=".18" stroke-width="4" fill="none">
+              <path d="M390 310l84-55 77 41-20 84-96 24zM632 257l96-41 80 42-25 71-109 13zM1335 770l101-54 86 57-33 96-120-13zM1047 831l96-34 88 51-29 91-122 7z"/>
+              <circle cx="848" cy="465" r="101"/><circle cx="1224" cy="640" r="88"/>
+            </g>
+            <g opacity=".4">
+              <path d="M160 965l98-48 62 78-99 46z" fill="#2f86bd" filter="url(#glow)"/>
+              <path d="M1673 95l107-47 50 96-105 45z" fill="#d05e67" filter="url(#glow)"/>
+            </g>
+            <g fill="none" stroke-width="8" opacity=".8">
+              <circle cx="214" cy="926" r="85" stroke="#82c5f0"/><circle cx="214" cy="926" r="58" stroke="#b2def2" stroke-opacity=".5"/>
+              <circle cx="1731" cy="146" r="84" stroke="#e69a95"/><circle cx="1731" cy="146" r="57" stroke="#edc0aa" stroke-opacity=".45"/>
+              <circle cx="944" cy="542" r="71" stroke="#bdd6bb" stroke-opacity=".55" stroke-dasharray="18 13"/>
+            </g>
+            <g fill="#a4c5b4" opacity=".32">
+              <path d="M391 684l41-99 49 88zM540 400l34-79 43 67zM1210 302l45-95 52 88zM1466 634l37-84 47 80zM1405 938l36-93 56 89z"/>
+            </g>
+            <g fill="#94d5e9"><circle cx="412" cy="809" r="11"/><circle cx="628" cy="644" r="10"/><circle cx="792" cy="565" r="10"/></g>
+            <g fill="#f3a3a3"><circle cx="1489" cy="323" r="11"/><circle cx="1288" cy="425" r="10"/><circle cx="1091" cy="529" r="10"/></g>
+          </svg>
+          <div class="field-note">Fondo sintético de prueba · no es una captura del juego</div>
+        </div>
+        <img id="overlay" src="hud-compact-1920x1080.png" alt="Captura transparente del HUD FOX OBS con datos de ejemplo" draggable="false">
+      </div>
+    </div>
+    <div class="caption"><span><strong>Fuente:</strong> captura del Browser Source local, 1920 × 1080, datos <code>/api/lol/demo</code>.</span><span>El campo abstracto permite revisar contraste y transparencia sin una partida activa.</span></div>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const base = (params.get('base') || 'http://127.0.0.1:8000').replace(/\/$/, '');
+    const overlayUrl = new URL(base + '/scenes/gameplay.html');
+    overlayUrl.search = new URLSearchParams({ api: '/api/lol/demo', repeticion: '0', alertas: '0' }).toString();
+    const detail = document.getElementById('detail');
+    let detailed = params.get('panel') === 'detalle';
+    const applyPanel = () => {
+      if (detailed) overlayUrl.searchParams.set('panel', 'detalle');
+      else overlayUrl.searchParams.delete('panel');
+      document.getElementById('overlay').src = detailed ? 'hud-compact-detail-1920x1080.png' : 'hud-compact-1920x1080.png';
+      document.getElementById('overlay-link').href = overlayUrl.href;
+      detail.setAttribute('aria-pressed', String(detailed));
+      detail.textContent = detailed ? 'Panel compacto' : 'Panel detallado';
+    };
+    detail.addEventListener('click', () => { detailed = !detailed; applyPanel(); });
+    applyPanel();
+    const viewport = document.getElementById('viewport');
+    const stage = document.getElementById('stage');
+    const resize = () => { stage.style.transform = `scale(${viewport.clientWidth / 1920})`; };
+    new ResizeObserver(resize).observe(viewport);
+    resize();
+    const contrast = document.getElementById('contrast');
+    contrast.addEventListener('click', () => {
+      const bright = stage.dataset.tone !== 'bright';
+      stage.dataset.tone = bright ? 'bright' : 'dark';
+      contrast.setAttribute('aria-pressed', String(bright));
+      contrast.textContent = bright ? 'Fondo más oscuro' : 'Fondo más claro';
+    });
+    const visibility = document.getElementById('visibility');
+    visibility.addEventListener('click', () => {
+      const visible = stage.dataset.hud !== 'visible';
+      stage.dataset.hud = visible ? 'visible' : 'hidden';
+      visibility.setAttribute('aria-pressed', String(visible));
+      visibility.textContent = visible ? 'Ocultar HUD' : 'Mostrar HUD';
+    });
+    if (params.get('capture') === '1') document.body.classList.add('capture');
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Búho Burger">
+  <rect width="800" height="450" fill="#160d05"/>
+  <rect x="286" y="84" width="228" height="228" rx="56" fill="#ff7a1a"/>
+  <circle cx="356" cy="180" r="40" fill="#ffffff"/>
+  <circle cx="444" cy="180" r="40" fill="#ffffff"/>
+  <circle cx="360" cy="184" r="17" fill="#160d05"/>
+  <circle cx="440" cy="184" r="17" fill="#160d05"/>
+  <circle cx="365" cy="179" r="5" fill="#ffffff"/>
+  <circle cx="435" cy="179" r="5" fill="#ffffff"/>
+  <polygon points="400,206 382,232 418,232" fill="#160d05"/>
+  <text x="400" y="380" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-weight="900"
+        font-size="56" letter-spacing="4" fill="#ffffff">BÚHO BURGER</text>
+  <text x="400" y="414" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700"
+        font-size="16" letter-spacing="6" fill="#ff7a1a">SABOR QUE GANA</text>
+</svg>

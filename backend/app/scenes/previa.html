@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>OBS FOX · Previa</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .marco { position: absolute; inset: 0; padding: 72px 96px 150px; display: flex; flex-direction: column; }
+
+  .cabecera { display: flex; align-items: flex-start; justify-content: space-between; }
+  .cabecera .reloj { font-family: var(--fuente-titulo); font-size: 44px; color: var(--tinta); }
+  .cabecera .dia { font-size: 14px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gris-claro); margin-top: 8px; text-align: right; }
+
+  .centro { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 30px; }
+
+  .cuenta { display: flex; align-items: center; gap: 40px; }
+  .cuenta__label { font-size: 15px; font-weight: 800; letter-spacing: 0.34em; text-transform: uppercase; color: var(--gris); }
+  .cuenta__cifra {
+    font-family: var(--fuente-titulo);
+    font-size: 132px; line-height: 1;
+    color: var(--naranja);
+  }
+  .cuenta__cifra small { color: var(--linea-fuerte); font-size: 96px; }
+  .cuenta__nota { font-size: 15px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--gris-claro); }
+
+  .barra { max-width: 720px; }
+
+  .pie { display: flex; align-items: center; justify-content: space-between; }
+  .patrocinio { display: flex; align-items: center; gap: 26px; }
+  .patrocinio span { font-size: 13px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gris-claro); }
+  .patrocinio b {
+    font-size: 15px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--gris);
+    padding: 12px 22px;
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    background: var(--blanco);
+  }
+  .aviso { display: flex; align-items: center; gap: 12px; font-size: 14px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gris-claro); }
+
+  /* Cuenta terminada: pasa a verde sobrio */
+  .cuenta--vivo .cuenta__cifra { color: #17915f; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="filete filete--arriba"></div>
+
+  <div class="marco">
+    <header class="cabecera">
+      <div class="marca entra entra--1"><i></i>ANÁHUAC <em>ESPORTS</em></div>
+      <div class="entra entra--2" style="text-align:right">
+        <div class="reloj" id="reloj">00:00:00</div>
+        <div class="dia" id="dia">Torneo interuniversitario</div>
+      </div>
+    </header>
+
+    <main class="centro">
+      <div class="entra entra--2">
+        <div class="etiqueta"><i></i> Transmisión en directo</div>
+        <h1 class="titulo-xl" style="margin-top:22px">El directo<br />comienza <span class="acento">pronto</span></h1>
+      </div>
+      <div class="linea-acento entra entra--3" style="width:280px"></div>
+
+      <div class="cuenta entra entra--3" id="cuenta">
+        <div class="cuenta__label">En vivo en</div>
+        <div class="cuenta__cifra reloj" id="cifra">05<small>:</small>00</div>
+        <div class="cuenta__nota" id="nota">Previa y preparativos</div>
+      </div>
+
+      <div class="barra entra entra--4"><div class="pista"><i id="progreso"></i></div></div>
+    </main>
+
+    <div class="pie">
+      <div class="patrocinio entra entra--5">
+        <span>Presentan</span>
+        <b>Patrocinador</b>
+        <b>Patrocinador</b>
+      </div>
+      <div class="aviso entra entra--5"><span style="color:var(--naranja)">●</span> League of Legends</div>
+    </div>
+  </div>
+
+  <div class="cinta">
+    <div>
+      <span>Anáhuac Esports</span><span>League of Legends</span><span>Torneo interuniversitario</span><span>Habla bien de ti</span>
+      <span>Anáhuac Esports</span><span>League of Legends</span><span>Torneo interuniversitario</span><span>Habla bien de ti</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  var p = new URLSearchParams(location.search);
+  var total = Math.max(0, parseInt(p.get('min') || '5', 10)) * 60;
+  var restante = total;
+  var cuenta = document.getElementById('cuenta');
+  var cifra = document.getElementById('cifra');
+  var nota = document.getElementById('nota');
+  var progreso = document.getElementById('progreso');
+  var reloj = document.getElementById('reloj');
+  var dia = document.getElementById('dia');
+
+  function dos(n) { return String(n).padStart(2, '0'); }
+
+  setInterval(function () {
+    var d = new Date();
+    reloj.textContent = dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds());
+  }, 1000);
+
+  setInterval(function () {
+    if (restante <= 0) {
+      cuenta.classList.add('cuenta--vivo');
+      cuenta.querySelector('.cuenta__label').textContent = 'Estado';
+      cifra.textContent = 'EN VIVO';
+      nota.textContent = 'Estamos al aire';
+      progreso.style.width = '100%';
+      return;
+    }
+    restante -= 1;
+    cifra.innerHTML = dos(Math.floor(restante / 60)) + '<small>:</small>' + dos(restante % 60);
+    progreso.style.width = ((1 - restante / total) * 100).toFixed(2) + '%';
+  }, 1000);
+</script>
+<script src="cinta.js"></script>
+</body>
+</html>
