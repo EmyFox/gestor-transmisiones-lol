@@ -1,7 +1,9 @@
 {
-  "name": "frontend",
+  "name": "obs-fox-frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "Panel web local de OBS FOX para operar transmisiones de torneos de League of Legends con OBS Studio",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "vite",

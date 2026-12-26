@@ -18,8 +18,14 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.72;
-  transition: filter 0.5s ease;
+  opacity: 0.86;
+  transition: opacity 0.8s ease, filter 0.5s ease;
+}
+
+/* Sin campeón en turno el último splash se queda como atmósfera tenue:
+   deja ver la Grieta 3D del fondo y vuelve a subir al elegir campeón. */
+.heroeIdle {
+  opacity: 0.28;
 }
 
 .heroeBan {
@@ -57,7 +63,7 @@
    oscuro para que el splash y las tarjetas blancas dominen la escena.
    Se respeta el modo transparencia para OBS. */
 :global(.stage--draft:not(.stage--transparente)) {
-  background: linear-gradient(180deg, #14162e 0%, #07080f 100%);
+  background: transparent;
 }
 
 .velo {
@@ -1856,3 +1862,62 @@
   0% { transform: translateX(-100%); }
   60%, 100% { transform: translateX(100%); }
 }
+
+/* Real GLB + skeletal idle, revealed only once the first frame is ready. */
+:global(.App) { width: 100%; height: 100%; }
+:global(.App:has(.stage--draft:not(.stage--transparente))) { background: transparent; }
+:global(#draft-rift) {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  overflow: hidden; background: #05060c;
+}
+:global(#draft-rift canvas) { display: block; width: 100%; height: 100%; }
+:global(#draft-hero) {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  overflow: hidden; background: transparent;
+}
+:global(#root) { position: relative; z-index: 2; height: 100%; background: transparent; }
+:global(#draft-topline) {
+  position: fixed; top: 0; left: 0; right: 0; height: 10px; z-index: 3;
+  pointer-events: none; background: var(--naranja, #ff6b1a);
+}
+:global(body) { background: transparent; }
+:global(.stage--draft) {
+  inset: auto;
+  width: 1920px;
+  height: 1080px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(var(--draft-scale, 1));
+  transform-origin: center;
+}
+.championStage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 35%, #25384d 0%, #101425 60%, #080a13 100%);
+  transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+.championStage[data-state="ready"] { opacity: 1; }
+.championSplash {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 65% center; opacity: 0.62;
+  filter: saturate(0.85);
+  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 45%, transparent 92%);
+}
+.championCanvas { position: absolute; inset: 25px -26% 38px; z-index: 1; }
+.championCanvas canvas { display: block; width: 100%; height: 100%; }
+.championHalo {
+  position: absolute; width: 160%; height: 70%; left: -30%; top: 0;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--lado, #ff6b1a) 24%, transparent), transparent 65%);
+}
+.championFloor {
+  position: absolute; left: 12%; right: 12%; bottom: 45px; height: 24px;
+  border: 1px solid color-mix(in srgb, var(--lado, #ff6b1a) 55%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--lado, #ff6b1a) 24%, transparent), transparent 70%);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--lado, #ff6b1a) 20%, transparent);
+}
+.pickRol, .pickHechizos, .pickAvatar, .pickBrillo, .pickSello { z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .championStage { transition: none; } }

@@ -40,7 +40,7 @@ function App() {
         });
 
         try {
-            Window.PB.start();
+            if (!new URLSearchParams(window.location.search).has('demo')) Window.PB.start();
         } catch {
             setError('error: failed to read backend url query param. make sure you set ?backend=ws://[ip]:[port] as query parameter.')
         }

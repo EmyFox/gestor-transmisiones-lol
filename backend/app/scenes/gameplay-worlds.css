@@ -1,0 +1,253 @@
+﻿/* Worlds-style broadcast composition, without player-camera panels.
+   Fixed 1920x1080 canvas; actual values and match identity come from gameplay.html. */
+:root {
+  --hud-fondo: rgba(8,10,9,.97); --hud-fondo-2: #111411;
+  --hud-borde: #777b70; --hud-linea: #41463e; --hud-gris: #b9bcb3;
+  --fuente-titulo: 'Bahnschrift Condensed', 'Arial Narrow', Impact, sans-serif;
+  --modulo-alto: 214px; --vida-color: #83c644; --recurso-color: #349cdb;
+}
+.cristal { box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* Reference scoreboard occupies x=515..1405, y=10..108. */
+.barra, body[data-mapa="12"] .barra {
+  top: 10px; width: 890px; height: 98px; min-height: 0; display: block;
+  overflow: visible; border-radius: 0; border: 0; box-shadow: none;
+  background: linear-gradient(to bottom, var(--hud-fondo) 0 60px, rgba(8,10,9,.72) 60px);
+}
+.barra::before { inset: 0 0 auto; height: 60px; background: none; border: 1px solid var(--hud-borde); border-left: 5px solid var(--lado-azul); border-right: 5px solid var(--lado-rojo); }
+.barra::after { display: none; }
+.bloque { position: absolute; padding: 0; height: 60px; width: 50%; border: 0; }
+.bloque--izq { left: 0; } .bloque--der { right: 0; }
+.equipo { position: static; gap: 11px; padding: 0 30px; width: 100%; }
+.escudo { width: 34px; height: 34px; background: transparent !important; border-radius: 0; box-shadow: none; font-size: 15px; }
+.escudo img { padding: 0; }
+.equipo__texto { width: 135px; }
+.equipo__nombre { font-family: 'Arial Black',sans-serif; font-size: 20px; line-height: 1.05; }
+.bloque--der .equipo__texto { text-align: right; }
+/* Series wins are stacked at the outside edges, like the reference. */
+.barra .serie { position: absolute; top: 4px; left: 10px; height: 52px; width: 8px; gap: 3px; margin: 0; flex-direction: column; }
+.barra .bloque--der .serie { left: auto; right: 10px; }
+.barra .serie i { width: 8px; height: auto; min-height: 0; flex: 1; border-radius: 0; border: 1px solid #8b8e80; background: transparent; }
+.equipo__kills { position: absolute; top: 9px; padding: 0; min-width: 30px; }
+.bloque--izq .equipo__kills { right: 25px; } .bloque--der .equipo__kills { left: 25px; }
+.equipo__kills b, .equipo--azul .equipo__kills b, .equipo--rojo .equipo__kills b { font-family: Impact,'Arial Narrow',sans-serif; font-weight: 400; font-size: 40px; color: var(--hud-tinta); line-height: 1; }
+.equipo__kills i { display: none; }
+.bloque--centro { inset: 0; width: 100%; height: 98px; min-width: 0; display: block; background: none; pointer-events: none; }
+.cronometro { position: absolute; top: 68px; left: 50%; transform: translateX(-50%); font-family: Impact,'Arial Narrow',sans-serif; font-size: 23px; font-weight: 400; }
+.barra__evento { display: none; }
+.barra__logo { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 38px; height: 35px; display: grid; place-items: center; }
+.barra__logo img { width: 38px; height: 35px; object-fit: contain; }
+.barra__logo span { font-size: 12px; font-weight: 900; color: var(--hud-tinta); }
+.barra__logo [hidden], .worlds-identidad [hidden] { display: none; }
+#estado { position: absolute; top: 103px; width: 100%; font-size: 10px; }
+.oro { position: absolute; inset: 0; width: 100%; }
+.oro__fila { position: absolute; inset: 0; display: block; }
+.oro__num { position: absolute; top: 15px; font-family: Impact,'Arial Narrow',sans-serif; font-weight: 400; font-size: 28px; color: var(--hud-tinta) !important; min-width: 78px; }
+#oro-azul { left: 287px; text-align: center; } #oro-rojo { right: 287px; text-align: center; }
+.oro__rotulo { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 8px; letter-spacing: .02em; white-space: nowrap; }
+.oro__barra { display: none; }
+.oro__dif { position: absolute; top: 46px; right: 287px; padding: 1px 5px; font-size: 13px; line-height: 15px; letter-spacing: 0; color: #fff; background: var(--lado-rojo); }
+.oro__dif--azul { right: auto; left: 287px; background: var(--lado-azul); color: #fff; }
+.objetivos { position: absolute; top: 67px; left: 16px; height: 22px; gap: 10px; margin: 0; }
+.bloque--der .objetivos { left: auto; right: 16px; margin: 0; flex-direction: row-reverse; }
+.mini .ico { width: 19px; height: 19px; filter: grayscale(1); } .mini b { font-size: 19px; }
+.objetivos .mini[title="Torres"] { position: absolute; top: -45px; left: 185px; }
+.bloque--der .objetivos .mini[title="Torres"] { left: auto; right: 185px; flex-direction: row-reverse; }
+.pips { gap: 3px; } .pip { width: 14px; height: 14px; border-radius: 0; }
+.alma { font-size: 8px; }
+.objetivo-timer { position: absolute; top: 0; height: 49px; width: 104px; padding: 5px; gap: 8px; border: 1px solid var(--hud-borde); background: var(--hud-fondo); flex-direction: row; }
+#tmp-baron { left: -505px; } #tmp-dragon { left: -397px; }
+.anillo-obj { width: 30px; height: 30px; } .anillo-obj__svg { display: none; } .anillo-obj__icono { inset: 0; }
+.objetivo-timer__txt span { display: none; } .objetivo-timer__txt b { font-family: Impact,sans-serif; font-weight: 400; font-size: 24px; }
+/* Five paired lanes, a narrow difference column, and room for the native minimap.
+   The side bay is deliberately detached: there are no black camera placeholders. */
+.panel, html[data-panel="detalle"] .panel { top: auto; bottom: 0; width: 464px; height: 260px; gap: 0; transition: none; }
+.panel--azul { left: 464px; } .panel--rojo { right: 464px; width: 472px !important; }
+.panel__cabecera, .panel__stats, html[data-panel="detalle"] .panel__stats { display: none; }
+.panel__jugadores { gap: 0; }
+.jugador {
+  width: 464px; height: 52px; min-height: 0; border-radius: 0; padding: 3px 4px;
+  display: grid; gap: 4px; grid-template-columns: 214px 66px minmax(0,1fr) 52px;
+  align-items: center; border: 0; border-top: 1px solid var(--hud-linea);
+  background: var(--hud-fondo); overflow: hidden;
+}
+.panel--rojo .jugador { width: 472px; grid-template-columns: 52px minmax(0,1fr) 66px 214px; }
+.jugador::before, .jugador::after { display: none; }
+.jugador__datos { display: contents; }
+.objetos { grid-column: 1; grid-row: 1; gap: 4px; margin: 0; }
+.panel--rojo .objetos { grid-column: 4; justify-content: flex-end; }
+.hueco { width: 26px; height: 26px; border-radius: 0; background: #101510; position: relative; }
+.hueco--vacio { box-shadow: inset 0 0 0 1px #2a3029; }
+.retrato-caja { grid-column: 2; grid-row: 1; display: flex; gap: 2px; align-items: center; flex-direction: row-reverse; }
+.panel--rojo .retrato-caja { grid-column: 3; flex-direction: row; }
+.retrato { width: 44px; height: 44px; border-radius: 0; background: #171c18; }
+.retrato__nivel, .panel--rojo .retrato__nivel { height: 16px; min-width: 16px; font-size: 12px; border-radius: 0; background: #111; }
+.hechizos, .panel--rojo .hechizos { position: static; display: flex; flex-direction: column; gap: 2px; }
+.hechizo { width: 19px; height: 19px; border-radius: 0; box-shadow: none; }
+.jugador__top { grid-column: 3; grid-row: 1; align-self: start; margin-top: 3px; gap: 0; }
+.panel--rojo .jugador__top { grid-column: 2; flex-direction: row-reverse; }
+.jugador__nombre { font-family: Arial,sans-serif; font-size: 13px; font-weight: 700; line-height: 1.1; }
+.jugador__rol, .jugador__nick { display: none; }
+.jugador__barras { grid-column: 3; grid-row: 1; align-self: end; width: 98px; margin-bottom: 4px; display: flex; flex-direction: column; gap: 2px; }
+.panel--rojo .jugador__barras { grid-column: 2; justify-self: end; }
+.vida, .recurso { position: relative; height: 7px; width: 100%; background: #252b24; border: 1px solid #606957; overflow: hidden; }
+.recurso { height: 4px; border-color: #465867; background: #18242c; }
+.vida i, .recurso i { display: block; height: 100%; background: var(--vida-color); transition: width .18s linear; }
+.recurso i { background: var(--recurso-color); }
+.recurso[data-tipo="energy"] i { background: #dec457; } .recurso[data-tipo="rage"] i, .recurso[data-tipo="fury"] i { background: #cf6248; }
+.vida[data-disponible="no"], .recurso[data-disponible="no"] { border-style: dashed; background: #1b201c; }
+.vida span, .recurso span { position: absolute; right: 2px; top: -5px; color: #bfc3bb; font-size: 10px; line-height: 12px; }
+.panel--rojo .vida i, .panel--rojo .recurso i { float: right; }
+.jugador__kda { grid-column: 4; grid-row: 1; align-self: end; margin: 0 0 3px; font-size: 15px; color: var(--hud-tinta); text-align: right; white-space: nowrap; }
+.panel--rojo .jugador__kda { grid-column: 1; text-align: left; }
+.jugador__kda i { color: var(--hud-tinta); }
+.jugador__cs { grid-column: 4; grid-row: 1; align-self: start; margin-top: 1px; text-align: right; font-size: 17px; font-weight: 700; color: #cbb98b; font-variant-numeric: tabular-nums; }
+.panel--rojo .jugador__cs { grid-column: 1; text-align: left; }
+.jugador__cs::after { display: none; }
+.jugador[data-seguido="true"] { box-shadow: inset 0 0 0 1px var(--panel-acento); }
+.jugador[data-muerto="true"] { background: rgba(23,17,18,.97); }
+.compra { border-radius: 0; }
+.duelos { position: absolute; bottom: 0; left: 928px; width: 56px; height: 260px; background: #101310; }
+.duelo { height: 52px; display: grid; place-items: center; border-top: 1px solid var(--hud-linea); border-left: 3px solid #53594f; border-right: 3px solid #53594f; color: #d1d4cd; font-size: 13px; font-variant-numeric: tabular-nums; }
+.duelo[data-lado="blue"] { border-left-color: var(--lado-azul); } .duelo[data-lado="red"] { border-right-color: var(--lado-rojo); }
+/* Detached competition bay, with the same on-air logo in its own header. */
+.worlds-identidad { position: absolute; left: 12px; bottom: 238px; width: 260px; height: 32px; display: flex; gap: 10px; align-items: center; padding: 2px 9px; background: var(--hud-fondo); border-bottom: 1px solid var(--hud-borde); color: var(--hud-gris); font-size: 12px; font-weight: 800; text-transform: uppercase; }
+.worlds-identidad img { width: 34px; height: 26px; object-fit: contain; }
+.patrocinios, .estadisticas, .estadisticas--activo, body:has(.estadisticas--activo) .hud-nativo-cobertura, .hud-nativo-cobertura {
+  left: 12px; bottom: 12px; width: 260px; height: 214px; max-height: 214px; border-radius: 0;
+  border: 1px solid var(--hud-linea); background: #090b0a; box-shadow: none;
+}
+.patrocinios__pie { min-height: 40px; background: #101211; }
+.patrocinios__texto b { font-size: 15px; } .patrocinios__marca { display: none; }
+.patrocinios--activo .patrocinios__media { max-height: 174px; }
+.info-bloque { padding: 12px 10px; } .info-bloque > em { font-size: 10px; }
+.info-serie__nombre { font-size: 14px; }
+.killfeed, html[data-panel="detalle"] .killfeed { top: 140px; right: 24px; }
+.alerta { top: 150px; } .filete-bajo { display: none; }
+body[data-datos="no"] .duelos, body[data-datos="no"] .worlds-identidad { visibility: hidden; }
+html[data-tema="claro"] .patrocinios, html[data-tema="claro"] .estadisticas, html[data-tema="claro"] .hud-nativo-cobertura { background: #f8fafc; }
+html[data-tema="claro"] .duelos { background: #f1f3ed; } html[data-tema="claro"] .duelo { color: #30362c; }
+html[data-tema="claro"] .jugador__cs { color: #665019; }
+@media (max-width: 1919px), (max-height: 1079px) {
+  .stage { top: 50%; left: 50%; transform-origin: center; transform: translate(-50%, -50%) scale(var(--escala)); }
+}
+@media (prefers-reduced-motion: reduce) { .vida i, .recurso i { transition: none; } }
+.equipo__sub { font-family: 'Arial Narrow','Bahnschrift Condensed',sans-serif; font-size: 10px; font-weight: 700; color: var(--hud-tinta); margin-top: 4px; white-space: nowrap; }
+.equipo__nombre { font-size: 22px; }
+.worlds-destacado { height: 82px; padding: 7px 10px; border-bottom: 1px solid var(--hud-linea); color: var(--hud-tinta); }
+.worlds-destacado[hidden] { display: none; }
+.worlds-destacado__titulo { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--hud-gris); margin-bottom: 5px; }
+.worlds-destacado__fila { display: flex; gap: 8px; align-items: center; }
+.worlds-destacado__retrato { width: 43px; height: 43px; background: #171c18; flex-shrink: 0; }
+.worlds-destacado__retrato img { width: 100%; height: 100%; object-fit: cover; }
+.worlds-destacado__datos { flex: 1; min-width: 0; }
+.worlds-destacado__datos b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.worlds-destacado__datos > span { display: block; font-size: 11px; margin: 1px 0 3px; }
+.worlds-destacado__datos .recurso { margin-top: 2px; }
+.estadisticas .info-bloque { padding: 6px 10px; }
+.estadisticas .info-bloque > em { font-size: 9px; margin-bottom: 3px; }
+.estadisticas .info-serie__nombre { font-size: 11px; }
+.estadisticas .info-serie { gap: 3px; }
+.estadisticas .info-objetivo { gap: 8px; }
+.estadisticas .info-objetivo__datos b { font-size: 18px; }
+.estadisticas .info-objetivo__datos span { font-size: 9px; }
+/* Opaque coverage of the native spectator widget, detached from the player table. */
+.hud-nativo-cobertura, body:has(.estadisticas--activo) .hud-nativo-cobertura { left: 0; bottom: 0; width: 288px; height: 260px; max-height: none; border: 0; }
+.worlds-identidad { bottom: 228px; }
+.worlds-identidad { z-index: 3; }
+.oro-icono { position: absolute; top: 22px; width: 20px; height: 20px; color: #aaaea3; }
+.oro-icono svg { width: 100%; height: 100%; }
+.oro-icono--azul { left: 270px; } .oro-icono--rojo { right: 270px; }
+
+/* Six inventory slots plus the separate spectator trinket column. */
+.hueco--trinket { width: 18px; height: 18px; margin-left: 3px; align-self: center; }
+.panel--rojo .objetos { flex-direction: row-reverse; }
+.panel--rojo .hueco--trinket { margin-left: 0; margin-right: 3px; }
+.hueco__cantidad { position: absolute; bottom: 0; right: 1px; font-size: 10px; line-height: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; }
+.duelo b { font-weight: 600; }
+.objetivos .mini[title="Torres"] .ico { width: 24px; height: 24px; }
+.objetivos .mini[title="Torres"] b { font-family: Impact,sans-serif; font-size: 27px; font-weight: 400; }
+/* Keep every frame inside the broadcast canvas; never paint outward shadows. */
+.panel::after, .duelos::after {
+  content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--hud-borde);
+}
+.estadisticas, .patrocinios { border-color: var(--hud-borde); }
+.jugador__cs { line-height: 18px; }
+.jugador__kda { line-height: 16px; }
+/* Legacy inhibitor chips used to extend the red panel beyond y=1080. */
+.panel__inhibs { position: absolute; left: 0; right: 0; bottom: 270px; gap: 6px; }
+.inhib-chip { border-radius: 0; padding: 3px 7px; background: var(--hud-fondo); border-color: var(--hud-borde); }
+/* A 4px resource track cannot contain a 10px dash without clipping it.
+   Missing telemetry gets a complete neutral frame and subtle hatching. */
+.vida span, .recurso span { display: none; }
+.vida[data-disponible='no'], .recurso[data-disponible='no'] {
+  border-style: solid;
+  background: repeating-linear-gradient(135deg, #1b201c 0 3px, #30372f 3px 4px);
+}
+/* Level-up feedback stays inside the row instead of scaling its border away. */
+.jugador--nivel { animation: worlds-row-level .7s ease-out; }
+@keyframes worlds-row-level {
+  from { box-shadow: inset 0 0 0 2px var(--panel-acento); }
+  to { box-shadow: inset 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .jugador--nivel { animation: none; } }
+
+/* Keep the inventory and vision score clear of the outer frame. */
+.jugador { position: relative; padding-left: 10px; padding-right: 10px; grid-template-columns: 202px 66px minmax(0,1fr) 52px; }
+.panel--rojo .jugador { grid-template-columns: 52px minmax(0,1fr) 66px 202px; }
+.objetos { align-self: end; margin-bottom: 3px; }
+.jugador__vision { position: absolute; top: 3px; left: 10px; display: flex; align-items: center; gap: 4px; height: 13px; font-size: 11px; line-height: 13px; color: var(--hud-gris); font-variant-numeric: tabular-nums; }
+.jugador__vision svg { width: 13px; height: 13px; }
+.panel--rojo .jugador__vision { left: auto; right: 10px; flex-direction: row-reverse; }
+
+.jugador__telemetria { grid-column: 3; grid-row: 1; align-self: center; margin-top: 0; font: 9px/10px Arial,sans-serif; color: var(--hud-gris); white-space: nowrap; }
+.jugador__telemetria[hidden] { display: none; }
+.panel--rojo .jugador__telemetria { grid-column: 2; text-align: right; }
+
+/* Three semantic tracks: health, champion resource, and progress to next level. */
+.jugador__barras { gap: 1px; margin-bottom: 3px; }
+.jugador__telemetria { margin-top: -6px; font-size: 8px; line-height: 9px; }
+.experiencia { position: relative; height: 3px; width: 100%; border: 1px solid #9a652a; background: #302219; overflow: hidden; }
+.experiencia i { display: block; height: 100%; background: #ef9c38; transition: width .18s linear; }
+.experiencia span { display: none; }
+.experiencia[data-disponible="no"] { border-color: #606957; background: repeating-linear-gradient(135deg,#1b201c 0 3px,#30372f 3px 4px); }
+.panel--rojo .experiencia i { float: right; }
+.recurso[data-tipo="battlefury"] i, .recurso[data-tipo="dragonfury"] i, .recurso[data-tipo="gnarfury"] i { background: #cf6248; }
+@media(prefers-reduced-motion:reduce) { .experiencia i { transition: none; } }
+
+.jugador__top { margin-top: 0; }
+.jugador__telemetria { margin-top: -4px; }
+
+/* v67: identity occupies the space left by unavailable telemetry. */
+.jugador__top { align-self: start; margin-top: 7px; }
+.jugador__campeon { grid-column: 3; grid-row: 1; align-self: end; margin-bottom: 7px; font: 11px/14px Arial,sans-serif; color: var(--hud-gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.panel--rojo .jugador__campeon { grid-column: 2; text-align: right; }
+.jugador__cs { margin-top: 2px; font-size: 19px; line-height: 20px; }
+.jugador__kda { margin-bottom: 4px; font-size: 14px; line-height: 17px; }
+.worlds-destacado { height: 78px; }
+.worlds-destacado__datos > span { margin-top: 5px; }
+/* Give every top-line value a bounded slot; the economy label never crosses the logo. */
+.equipo__texto { width: 120px; }
+.equipo__nombre { font-size: 21px; line-height: 24px; }
+.oro__rotulo { display: none; }
+.oro__num { width: 78px; min-width: 0; top: 12px; font-size: 28px; line-height: 31px; white-space: nowrap; }
+.oro__num::after { content: 'OBJETOS'; display: block; font: 8px/10px Arial,sans-serif; letter-spacing: .08em; color: var(--hud-gris); }
+.oro__dif { top: 66px; width: 78px; text-align: center; font-size: 12px; line-height: 16px; }
+.oro-icono { top: 19px; width: 18px; height: 18px; }
+.objetivo-timer { width: 108px; gap: 6px; }
+#tmp-dragon { left: -393px; }
+.objetivo-timer__txt span { display: block; font: 9px/11px Arial,sans-serif; font-weight: 700; letter-spacing: .03em; }
+.objetivo-timer__txt b { font-size: 22px; line-height: 24px; }
+.inhib-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 16px; }
+.inhib-chip b { font-size: 9px; letter-spacing: .05em; color: var(--hud-gris); }
+.inhib-chip time { font-variant-numeric: tabular-nums; }
+/* v68: static splash art for the victim; no model conversion or WebGL. */
+.kf__victima { display: inline-flex; width: 88px; height: 50px; flex-shrink: 0; overflow: hidden; border: 1px solid var(--hud-linea); }
+.kf__splash { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.kf:has(.kf__victima) { min-height: 60px; padding-top: 4px; padding-bottom: 4px; }
+.inhib-chip { min-height: 38px; padding: 5px 9px; gap: 7px; }
+.inhib-chip svg { width: 18px; height: 18px; }
+.inhib-chip b { font-size: 11px; }
+.inhib-chip time { font: 24px/26px Impact,'Arial Narrow',sans-serif; font-variant-numeric: tabular-nums; }
+.panel__inhibs { bottom: 270px; }
+.worlds-destacado__titulo { font-size: 9px; letter-spacing: .05em; }

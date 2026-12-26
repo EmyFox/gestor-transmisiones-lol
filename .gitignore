@@ -1,15 +1,48 @@
+# ============================================================
+# OBS FOX — .gitignore
+# Regla de oro: nunca subir secretos, datos reales, binarios
+# pesados ni assets generados localmente.
+# ============================================================
+
+# --- Entornos y dependencias ---
 .venv/
 **/__pycache__/
 **/*.py[cod]
 **/*.egg-info/
-backend/data/
-backend/.env
-frontend/node_modules/
-frontend/dist/
-frontend/.env.local
 **/node_modules/
+**/dist/
 **/build/
 **/backend-build/
 **/cache/
-.commandcode/
+frontend/.env.local
+
+# --- Secretos y configuración local ---
+backend/.env
+backend/.env.*
+!backend/.env.example
+*.key
+*.pem
+
+# --- Datos, respaldos y logs ---
+backend/data/
+backend/backups/
 *.bak
+*.log
+*.sqlite*
+*.db
+
+# --- Assets locales pesados (se regeneran con tools/lol2gltf) ---
+tools/lol2gltf/
+backend/app/scenes/media/
+
+# --- QA local (se versionan solo los documentos .md) ---
+docs/qa/*
+!docs/qa/*.md
+
+# --- Herramientas de agentes / editores / sistema ---
+.agents/
+.commandcode/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -6,10 +6,10 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Any, Literal, TypeVar
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -22,19 +22,21 @@ from . import torneos as bd_torneos
 from . import analisis as bd_analisis
 from . import mesa as bd_mesa
 from . import riot
+from . import red as red_equipo
 from .lol import demo_game, live_game
 from . import replay
+from .tracking import Tracking, resolve, unique_aliases
 from .obs import (
     ObsNotConfigured,
     activate_scene,
     configurar_transicion,
     connect_to_obs,
-    fijar_vista_analisis,
     forget_saved_password,
     get_program_preview,
     get_state,
     get_studio_previews,
     crear_camara,
+    estado_paneles,
     listar_camaras,
     mjpeg_stream,
     provision_analysis_scene,
@@ -44,6 +46,10 @@ from .obs import (
     provision_draft_scene,
     provision_mesa_scene,
     provision_gameplay_scene,
+    provision_panel,
+    provision_paneles,
+    revisar_camaras,
+    salud as obs_salud,
     set_preview_scene,
     set_record,
     set_stream,
@@ -69,6 +75,9 @@ bd_analisis.iniciar()
 app.mount("/jugadores-fotos", StaticFiles(directory=bd_jugadores.FOTOS_DIR), name="jugadores-fotos")
 
 DRAFT_BUILD = Path(__file__).resolve().parents[2] / "integrations" / "lol-pick-ban-ui" / "layouts" / "layout-volu-europe" / "build"
+DRAFT_CACHE = DRAFT_BUILD.parents[2] / 'backend' / 'cache'
+if DRAFT_CACHE.is_dir():
+    app.mount('/draft-cache', StaticFiles(directory=DRAFT_CACHE), name='draft-cache')
 if DRAFT_BUILD.is_dir():
     app.mount("/draft", StaticFiles(directory=DRAFT_BUILD, html=True), name="draft")
 else:
@@ -79,11 +88,17 @@ else:
 
 @app.middleware("http")
 async def _sin_cache_scenes(request: Request, call_next):
-    """Los overlays de /scenes se revalidan siempre: un CSS viejo en la caché
-    de CEF haría que OBS siga mostrando el diseño anterior."""
+    """Los overlays de /scenes y las páginas HTML (panel y paneles) se revalidan
+    siempre: un HTML viejo en la caché de CEF haría que OBS siga mostrando el
+    diseño anterior. El bundle lleva hash, así que basta con no cachear el HTML."""
     respuesta = await call_next(request)
-    if request.url.path.startswith("/scenes/"):
+    ruta = request.url.path
+    if ruta.startswith("/scenes/"):
         respuesta.headers["Cache-Control"] = "no-cache"
+    elif respuesta.headers.get("content-type", "").startswith("text/html"):
+        respuesta.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        respuesta.headers["Pragma"] = "no-cache"
+        respuesta.headers["Expires"] = "0"
     return respuesta
 
 
@@ -94,33 +109,59 @@ def health() -> dict[str, str]:
     return {"status": "ok", "database": "ok"}
 
 
+@app.get("/api/red")
+def red_estado(forzar: bool = False) -> dict:
+    """Salida a Internet e interfaz activa del equipo; solo lectura."""
+    return red_equipo.estado(forzar=forzar)
+
+
 @app.get("/api/obs/state")
 def obs_state() -> dict:
     return get_state()
 
 
+@app.get("/api/obs/salud")
+def salud_obs() -> dict:
+    """Salud de salidas y motor: solo lectura, sin métricas inventadas."""
+    return obs_salud()
+
+
 class SeguidoAccion(BaseModel):
     nombre: str = ""
+    # Modo automático: la cámara del cliente manda. Si se apaga, el desplegable
+    # fija jugador y cámara desde el panel.
+    auto: bool | None = None
 
 
 # Jugador que la cámara está siguiendo (lo fija el director desde el panel).
-SEGUIDO: dict[str, str] = {"nombre": ""}
+SEGUIDO: dict[str, Any] = {"nombre": "", "auto": True}
+seguimiento = Tracking(replay, native_auto=True)
 
 
 @app.post("/api/lol/seguido")
 def fijar_seguido(accion: SeguidoAccion) -> dict:
-    """Fija al jugador "En cámara": el cuadro de info del HUD lo muestra en
-    lugar del destacado por valoración. Con nombre vacío vuelve al automático."""
-    SEGUIDO["nombre"] = str(accion.nombre or "").strip()
-    return {"ok": True, "nombre": SEGUIDO["nombre"]}
+    """Modo del jugador «En cámara».
+
+    - ``auto=true``: manda la cámara del cliente; se suelta cualquier fijado.
+    - ``auto=false``: modo manual; el desplegable fija jugador y cámara.
+    - ``nombre``: elegir un jugador implica modo manual y pega la cámara a él.
+    """
+    resultado = seguimiento.select(accion.nombre, accion.auto, dict(live_game()))
+    SEGUIDO.update(nombre=seguimiento.requested, auto=seguimiento.auto)
+    return resultado
+
+
+@app.get("/api/lol/seguimiento")
+def seguimiento_actual() -> dict:
+    """Fast read-only camera state, independent from stats and camera commands."""
+    return replay.jugador_en_camara()
 
 
 @app.get("/api/lol/live")
 def lol_live() -> dict:
     """Datos de la partida en curso (Live Client Data API del cliente local)."""
     datos = dict(live_game())
-    datos["seguido"] = SEGUIDO["nombre"]
-    return datos
+    return seguimiento.decorate(datos)
 
 
 @app.get("/api/lol/demo")
@@ -498,9 +539,12 @@ def guardar_pesos_analisis(datos: AnalisisPesosAccion) -> dict:
 
 @app.post("/api/analisis/foco")
 def foco_analisis(accion: AnalisisFocoAccion) -> dict:
-    """Fija la diapositiva del análisis (o activa el modo automático) y el tema."""
-    run_obs(lambda: fijar_vista_analisis(accion.vista, accion.auto, accion.seg, accion.tema))
-    return get_state()
+    """Fija la diapositiva (o el automático) y el tema; el overlay lo sigue en vivo.
+
+    Ya no reescribe la URL del Browser Source: la escena aplica el cambio sin
+    recargarse, así el paso entre diapositivas es una transición suave.
+    """
+    return {"ok": True, "foco": bd_analisis.fijar_foco(accion.vista, accion.auto, accion.seg, accion.tema)}
 
 
 # ── Mesa de análisis ────────────────────────────────────────────────────────
@@ -844,6 +888,18 @@ def _iniciar_vigilante_inicio() -> None:
         threading.Thread(target=_vigilante_inicio, name="fox-intro-auto", daemon=True).start()
 
 
+@app.on_event("startup")
+def _iniciar_seguimiento() -> None:
+    def vigilar() -> None:
+        while True:
+            try:
+                seguimiento.observe(dict(live_game()))
+            except Exception:
+                pass
+            time.sleep(0.75)
+    threading.Thread(target=vigilar, name="fox-camera-tracking", daemon=True).start()
+
+
 class EventoRepeticion(BaseModel):
     tiempo: float
     asesino: str = ""
@@ -862,6 +918,10 @@ class EventoRepeticion(BaseModel):
 @app.post("/api/lol/repeticion")
 def lanzar_repeticion(evento: EventoRepeticion) -> dict:
     """Repite una jugada con la Replay API (rebobina y hace zoom)."""
+    datos = dict(live_game())
+    objetivo = resolve(evento.asesino, datos) if evento.asesino else None
+    if evento.asesino and not objetivo:
+        return {"ok": False, "motivo": "No se pudo identificar al autor de la jugada en esta partida."}
     return replay.repetir(
         evento.tiempo,
         evento.asesino,
@@ -873,6 +933,7 @@ def lanzar_repeticion(evento: EventoRepeticion) -> dict:
         victima_clave=evento.victimaClave,
         tipo=evento.tipo,
         etiqueta=evento.etiqueta,
+        nombres_confirmables=unique_aliases(objetivo, datos) if objetivo else None,
     )
 
 
@@ -1081,6 +1142,17 @@ def corte_a(name: str) -> dict:
     return get_state()
 
 
+@app.post("/api/obs/camaras/revisar")
+def revisar_camaras_obs() -> dict:
+    """Reencuadra cámaras de mesa/casters. Única vía que mueve fuentes al consultar.
+
+    Consultar ``/api/obs/state`` ya no recoloca cámaras. Esta acción es
+    explícita y devuelve el estado junto con el resultado del reencuadre.
+    """
+    resultado = run_obs(revisar_camaras)
+    return {**get_state(), "revision": resultado}
+
+
 @app.get("/api/obs/program-preview")
 def program_preview() -> dict[str, str]:
     return {"image": run_obs(get_program_preview)}
@@ -1157,6 +1229,43 @@ def refresh_gameplay_scene() -> dict:
     return {"provisioned": scene, "obs": get_state()}
 
 
+# ── Paneles operativos de la Cabina (Browser Source en la escena de control) ─
+# Cada panel de la sección Pantallas se abre por su URL y se opera dentro de
+# OBS como Browser Source. La provisión nunca toca programa ni previa.
+
+
+class PanelAccion(BaseModel):
+    """URL absoluta con la que el operador abrió el panel (opcional)."""
+
+    url: str = ""
+
+
+class PanelesAccion(BaseModel):
+    """Base para crear el set completo de paneles (opcional)."""
+
+    urlBase: str = ""
+
+
+@app.get("/api/obs/paneles")
+def leer_paneles() -> dict:
+    """Catálogo de paneles y si cada fuente ya está en la escena de control."""
+    return estado_paneles()
+
+
+@app.post("/api/obs/paneles")
+def crear_paneles(accion: PanelesAccion) -> dict:
+    """Crea o actualiza todas las fuentes de panel de una vez."""
+    provision = run_obs(lambda: provision_paneles(accion.urlBase or None))
+    return {"provisioned": provision, "obs": get_state()}
+
+
+@app.post("/api/obs/paneles/{slug}")
+def crear_panel(slug: str, accion: PanelAccion) -> dict:
+    """Crea o actualiza la fuente de un panel sin tocar programa ni previa."""
+    provision = run_obs(lambda: provision_panel(slug, accion.url or None))
+    return {"provisioned": provision, "obs": get_state()}
+
+
 @app.websocket("/ws")
 async def websocket_status(websocket: WebSocket) -> None:
     await websocket.accept()
@@ -1168,3 +1277,63 @@ async def websocket_status(websocket: WebSocket) -> None:
                 await websocket.send_json({"type": "pong"})
     except WebSocketDisconnect:
         pass
+
+
+# Base-skin GLBs are prepared separately from broadcast actions.
+@app.get('/api/champions3d/{champion}')
+def champion_3d_status(champion: str) -> dict:
+    from . import champions3d
+    try:
+        return champions3d.status(champion)
+    except ValueError:
+        raise HTTPException(status_code=400, detail='Invalid champion identifier')
+
+
+@app.post('/api/champions3d/{champion}/prepare')
+def champion_3d_prepare(champion: str) -> dict:
+    from . import champions3d
+    try:
+        return champions3d.request(champion)
+    except ValueError:
+        raise HTTPException(status_code=400, detail='Invalid champion identifier')
+
+
+@app.get('/api/champions3d/{champion}/death')
+def champion_death_status(champion: str) -> dict:
+    from . import champions3d
+    try:
+        return champions3d.status(champion, 'death')
+    except ValueError:
+        raise HTTPException(status_code=400, detail='Invalid champion identifier')
+
+
+@app.post('/api/champions3d/{champion}/death/prepare')
+def champion_death_prepare(champion: str) -> dict:
+    from . import champions3d
+    try:
+        return champions3d.request(champion, 'death')
+    except ValueError:
+        raise HTTPException(status_code=400, detail='Invalid champion identifier')
+
+
+# Production serves the compiled panel from the same origin as API/overlays.
+# Keep this last so API, WebSocket and existing assets retain their routes.
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if os.environ.get("FOX_SERVE_FRONTEND") == "1":
+    if not (FRONTEND_DIST / "index.html").is_file():
+        raise RuntimeError("Compila frontend antes de iniciar producción.")
+
+    @app.get("/paneles")
+    @app.get("/paneles/{slug}")
+    def paneles_spa(slug: str | None = None) -> FileResponse:
+        """Deep links de la SPA de paneles: sirve index.html, no un 404."""
+        return FileResponse(FRONTEND_DIST / "index.html")
+
+    def seccion_spa() -> FileResponse:
+        """Deep links de la consola (rutas con historial): sirve la SPA."""
+        return FileResponse(FRONTEND_DIST / "index.html")
+
+    for _ruta in ("/cabina", "/equipos", "/enfrentamiento", "/jugadores", "/apis", "/pantallas", "/torneo", "/config", "/escaleta", "/preflight", "/conexiones", "/escenas", "/sistema/estados"):
+        app.add_api_route(_ruta, seccion_spa, methods=["GET"], include_in_schema=False)
+
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="control-panel")

@@ -5,6 +5,25 @@
 <title>OBS FOX · Previa</title>
 <link rel="stylesheet" href="base.css" />
 <style>
+  html, body { width: 100%; height: 100%; background: #0b121d; }
+  .stage--previa3d {
+    --tinta: #f3f7fc; --gris: #a9bbcc; --gris-claro: #bbcad9;
+    inset: auto; width: 1920px; height: 1080px; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(var(--previa-scale, 1));
+    background: #101824;
+  }
+  .previa__grieta { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
+  .previa__grieta[data-rift-state="ready"] { opacity: 1; }
+  .previa__grieta canvas { display: block; width: 100%; height: 100%; }
+  .stage--previa3d::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, rgba(3,10,19,.91), rgba(3,10,19,.6) 48%, rgba(3,10,19,.1)),
+      linear-gradient(0deg, rgba(3,10,19,.8), transparent 35%, transparent 75%, rgba(3,10,19,.5));
+  }
+  .stage--previa3d .marco { z-index: 2; }
+  .stage--previa3d .filete, .stage--previa3d .cinta { z-index: 3; }
+  .stage--previa3d .cuenta__cifra small { color: #869db2; }
+  @media (prefers-reduced-motion: reduce) { .previa__grieta { transition: none; } }
   .marco { position: absolute; inset: 0; padding: 72px 96px 150px; display: flex; flex-direction: column; }
 
   .cabecera { display: flex; align-items: flex-start; justify-content: space-between; }
@@ -25,17 +44,7 @@
 
   .barra { max-width: 720px; }
 
-  .pie { display: flex; align-items: center; justify-content: space-between; }
-  .patrocinio { display: flex; align-items: center; gap: 26px; }
-  .patrocinio span { font-size: 13px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gris-claro); }
-  .patrocinio b {
-    font-size: 15px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
-    color: var(--gris);
-    padding: 12px 22px;
-    border: 1px solid var(--linea);
-    border-radius: 10px;
-    background: var(--blanco);
-  }
+  .pie { display: flex; align-items: center; justify-content: flex-end; }
   .aviso { display: flex; align-items: center; gap: 12px; font-size: 14px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gris-claro); }
 
   /* Cuenta terminada: pasa a verde sobrio */
@@ -43,7 +52,8 @@
 </style>
 </head>
 <body>
-<div class="stage">
+<div class="stage stage--previa3d">
+  <div class="previa__grieta" id="previa-rift" aria-hidden="true"></div>
   <div class="filete filete--arriba"></div>
 
   <div class="marco">
@@ -72,11 +82,6 @@
     </main>
 
     <div class="pie">
-      <div class="patrocinio entra entra--5">
-        <span>Presentan</span>
-        <b>Patrocinador</b>
-        <b>Patrocinador</b>
-      </div>
       <div class="aviso entra entra--5"><span style="color:var(--naranja)">●</span> League of Legends</div>
     </div>
   </div>
@@ -90,6 +95,8 @@
 </div>
 
 <script>
+  function ajustarPrevia() { document.documentElement.style.setProperty('--previa-scale', Math.min(innerWidth / 1920, innerHeight / 1080, 1)); }
+  ajustarPrevia(); addEventListener('resize', ajustarPrevia);
   var p = new URLSearchParams(location.search);
   var total = Math.max(0, parseInt(p.get('min') || '5', 10)) * 60;
   var restante = total;
@@ -122,5 +129,6 @@
   }, 1000);
 </script>
 <script src="cinta.js"></script>
+<script type="module" src="rift-background.js"></script>
 </body>
 </html>

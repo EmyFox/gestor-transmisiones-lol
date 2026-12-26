@@ -43,6 +43,11 @@ PLATAFORMAS: dict[str, dict[str, str]] = {
 REGION_POR_DEFECTO = "la1"
 _CTX = ssl.create_default_context()
 
+# Cloudflare (que protege la API de Riot) bloquea con error 1010 al User-Agent
+# por defecto de urllib («Python-urllib/3.x»). Un agente identificable evita el
+# falso «clave caducada» y es lo que Riot recomienda para aplicaciones.
+_USER_AGENT = "OBS-FOX/1.0 (panel de torneos; contacto: anahuac-esports)"
+
 
 def _leer_env() -> dict[str, str]:
     datos: dict[str, str] = {}
@@ -133,7 +138,10 @@ def guardar(api_key: str | None = None, region: str | None = None) -> dict[str, 
 
 def _peticion(url: str, clave: str, timeout: float = 6.0, reintentos: int = 2) -> Any:
     """GET a Riot con reintento automático ante el límite de peticiones (429)."""
-    req = urllib.request.Request(url, headers={"X-Riot-Token": clave, "Accept": "application/json"})
+    req = urllib.request.Request(
+        url,
+        headers={"X-Riot-Token": clave, "Accept": "application/json", "User-Agent": _USER_AGENT},
+    )
     intento = 0
     while True:
         try:
@@ -153,6 +161,14 @@ def _peticion(url: str, clave: str, timeout: float = 6.0, reintentos: int = 2) -
 
 def _error(exc: Exception) -> str:
     if isinstance(exc, urllib.error.HTTPError):
+        # Riot va detrás de Cloudflare: si el bloqueo es del borde (error 1010),
+        # la clave puede ser válida y conviene decirlo sin culpar a la clave.
+        try:
+            cuerpo = exc.read().decode("utf-8", "replace")
+        except Exception:
+            cuerpo = ""
+        if "cloudflare_error" in cuerpo or "browser_signature" in cuerpo or "Error 1010" in cuerpo:
+            return "Cloudflare bloqueó la petición (error 1010); la clave puede ser válida. Reintenta o cambia de red."
         return {
             400: "La cuenta debe venir como Nick#TAG.",
             401: "Clave inválida o revocada por Riot.",

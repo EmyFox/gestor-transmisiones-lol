@@ -9,6 +9,7 @@
   (function () {
     try {
       var q = new URLSearchParams(location.search), r = document.documentElement.style;
+      if (q.get('intro') === 'demo') document.documentElement.dataset.introDemo = 'si';
       if ((q.get('tema') || '') === 'claro') document.documentElement.dataset.tema = 'claro';
       if (q.get('velo')) r.setProperty('--velo', q.get('velo'));
       if (q.get('blur')) r.setProperty('--desenfoque', q.get('blur') + 'px');
@@ -66,6 +67,12 @@
   }
 
   .stage { transform: scale(var(--escala)); transform-origin: 50% 50%; }
+  html[data-intro-demo="si"], html[data-intro-demo="si"] body { width: 100%; height: 100%; background: #0b121d; }
+  html[data-intro-demo="si"][data-vista] .stage {
+    inset: auto; width: 1920px; height: 1080px; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(var(--escala));
+    transform-origin: 50% 50%;
+  }
 
   .cristal {
     background: var(--hud-fondo);
@@ -291,6 +298,10 @@
   .jugador__nombre { font-size: 12.5px; font-weight: 900; color: var(--hud-tinta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .jugador__rol { font-size: 7.5px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: var(--naranja); background: rgba(255, 107, 26, 0.14); border: 1px solid rgba(255, 107, 26, 0.35); padding: 1px 5px; border-radius: 4px; flex-shrink: 0; }
   .jugador__rol[hidden] { display: none; }
+  /* Nick de Riot debajo del alias, solo cuando el alias existe y difiere. */
+  .jugador__nick { font-size: 10px; font-weight: 700; color: var(--hud-gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .jugador__nick[hidden] { display: none; }
+  .panel--rojo .jugador__nick { text-align: right; }
   .jugador__kda { font-size: 11px; font-weight: 600; color: var(--hud-gris); font-variant-numeric: tabular-nums; margin-top: 2px; }
   .jugador__kda b { color: var(--hud-tinta); font-weight: 900; }
   .jugador__kda i { font-style: normal; color: var(--naranja); font-weight: 900; }
@@ -393,15 +404,16 @@
   .alerta--dragon .alerta__texto b { color: var(--tono); }
 
   /* ── Aviso sin partida ─────────────────────────────────────────────── */
-  .sin-datos {
-    position: absolute; top: 96px; left: 50%; translate: -50% 0;
-    display: none; align-items: center; gap: 10px;
-    padding: 9px 18px; border-radius: 10px;
-    font-size: 11px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--hud-gris);
-  }
-  .sin-datos i { width: 8px; height: 8px; border-radius: 50%; background: var(--naranja); }
-  body[data-datos="no"] .sin-datos { display: flex; }
   body[data-datos="no"] .panel, body[data-datos="no"] .killfeed { display: none; }
+  /* Mientras la partida carga (el cronómetro aún en 0) no se enseña el HUD:
+     aparece solo cuando el reloj de juego arranca. */
+  body[data-inicio="no"] .barra,
+  body[data-inicio="no"] .panel,
+  body[data-inicio="no"] .killfeed,
+  body[data-inicio="no"] .patrocinios,
+  body[data-inicio="no"] .estadisticas,
+  body[data-inicio="no"] .alerta,
+  body[data-inicio="no"] .hud-nativo-cobertura { display: none !important; }
 
   /* ── Patrocinadores: cuadro sólido en la esquina inferior izquierda ── */
   .patrocinios {
@@ -604,6 +616,11 @@
   .intro[data-fase="entrada"] .intro__velo,
   .intro[data-fase="corte"] .intro__velo,
   .intro[data-fase="salida"] .intro__velo { opacity: 1; }
+  .intro__grieta { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease; }
+  .intro__grieta[data-rift-state="ready"] { opacity: .72; }
+  .intro__grieta canvas { display: block; width: 100%; height: 100%; }
+  .intro__velo::before, .intro__velo::after, .intro__mitad { z-index: 1; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .intro__grieta { transition: none; } }
 
   /* Mitades teñidas con el color de cada equipo, textura y viñeta */
   .intro__mitad { position: absolute; inset: 0; opacity: .17; }
@@ -824,8 +841,10 @@
   @keyframes alerta-sale { to { opacity: 0; transform: translateY(-16px) scale(0.96); filter: blur(4px); } }
 </style>
 <link rel="stylesheet" href="gameplay-broadcast.css?v=55" />
+<link rel="stylesheet" href="gameplay-worlds.css?v=70" />
+
 </head>
-<body data-datos="no">
+<body data-datos="no" data-inicio="no">
 
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-dragon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.2 21 9.4 12 21.8 3 9.4Z"/><path d="M12 6.6 17 10 12 17.4 7 10Z" opacity=".45"/></symbol>
@@ -847,6 +866,7 @@
         <div class="escudo escudo--siglas" id="escudo-azul">AQ</div>
         <div class="equipo__texto">
           <div class="equipo__nombre" id="nombre-azul">Equipo azul</div>
+          <div class="equipo__sub" id="equipo-sub-azul"></div>
           <div class="serie" id="serie-azul"></div>
         </div>
         <div class="equipo__kills"><b id="kills-azul">0</b><i>Bajas</i></div>
@@ -864,9 +884,11 @@
 
     <div class="bloque bloque--centro">
       <div class="barra__evento" id="evento-competencia">ANÁHUAC ESPORTS</div>
+      <div class="barra__logo"><img id="competencia-logo" alt="Logo de la competencia" hidden /><span id="competencia-siglas"></span></div>
       <div class="cronometro" id="cronometro">00:00</div>
       <small id="estado">Esperando partida</small>
       <div class="oro" id="oro">
+        <span class="oro-icono oro-icono--azul"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="8" rx="8" ry="4" fill="currentColor"/><path d="M4 8v4c0 5 16 5 16 0V8M4 12v4c0 5 16 5 16 0v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="oro-icono oro-icono--rojo"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="8" rx="8" ry="4" fill="currentColor"/><path d="M4 8v4c0 5 16 5 16 0V8M4 12v4c0 5 16 5 16 0v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
         <span class="oro__rotulo">Valor de objetos</span>
         <div class="oro__fila">
           <b class="oro__num" id="oro-azul">0</b>
@@ -890,6 +912,7 @@
         <div class="escudo escudo--siglas" id="escudo-rojo">RJ</div>
         <div class="equipo__texto">
           <div class="equipo__nombre" id="nombre-rojo">Equipo rojo</div>
+          <div class="equipo__sub" id="equipo-sub-rojo"></div>
           <div class="serie" id="serie-rojo"></div>
         </div>
         <div class="equipo__kills"><b id="kills-rojo">0</b><i>Bajas</i></div>
@@ -897,8 +920,6 @@
       <div class="objetivos" id="obj-rojo"></div>
     </div>
   </div>
-
-  <div class="sin-datos cristal"><i></i><span id="texto-senal">Sin datos de partida · abre el cliente de LoL</span></div>
 
   <div class="alerta" id="alerta">
     <div class="alerta__icono" id="alerta-icono"></div>
@@ -908,6 +929,8 @@
   <div class="panel panel--azul" id="panel-azul"></div>
   <div class="panel panel--rojo" id="panel-rojo"></div>
 
+  <div class="duelos" id="duelos" aria-label="Diferencia de valor de objetos por carril"></div>
+  <div class="worlds-identidad"><img id="worlds-logo" alt="" hidden /><span id="worlds-competencia"></span></div>
   <div class="killfeed" id="killfeed"></div>
 
   <div class="hud-nativo-cobertura" aria-hidden="true"></div>
@@ -927,8 +950,12 @@
   </div>
 
   <div class="estadisticas" id="estadisticas">
+    <div class="worlds-destacado" id="worlds-destacado" hidden>
+      <div class="worlds-destacado__titulo" id="worlds-dest-titulo"></div>
+      <div class="worlds-destacado__fila"><div class="worlds-destacado__retrato" id="worlds-dest-retrato"></div><div class="worlds-destacado__datos"><b id="worlds-dest-nombre"></b><span id="worlds-dest-datos"></span></div></div>
+    </div>
     <div class="info-bloque">
-      <em>Serie</em>
+      <em>Encuentro y serie</em>
       <div class="info-serie">
         <div class="info-serie__fila">
           <span class="info-serie__nombre" id="info-serie-azul">Equipo azul</span>
@@ -937,17 +964,6 @@
         <div class="info-serie__fila">
           <span class="info-serie__nombre" id="info-serie-rojo">Equipo rojo</span>
           <span class="info-serie__pips" id="info-pips-rojo"></span>
-        </div>
-      </div>
-    </div>
-    <div class="info-bloque">
-      <em id="info-dest-etiqueta">Jugador destacado</em>
-      <div class="info-destacado">
-        <span class="info-destacado__foto" id="info-dest-foto"></span>
-        <div class="info-destacado__datos">
-          <b id="info-dest-nombre">—</b>
-          <span id="info-dest-kda">—</span>
-          <span id="info-dest-extra"></span>
         </div>
       </div>
     </div>
@@ -987,6 +1003,7 @@
 
   <div class="intro" id="intro" data-fase="">
     <div class="intro__velo">
+      <div class="intro__grieta" id="intro-rift" aria-hidden="true"></div>
       <div class="intro__mitad intro__mitad--azul"></div>
       <div class="intro__mitad intro__mitad--rojo"></div>
 
@@ -1070,7 +1087,7 @@
   var PATRO_URL = p.get('patro');
   var PATRO_SEC_URL = p.get('patroSec');
   var API = p.get('api') || '/api/lol/live';
-  var CADA = Math.max(400, parseInt(p.get('ms') || '800', 10));
+  var CADA = Math.max(400, parseInt(p.get('ms') || '400', 10));
   // ?alertas=6 reproduce las últimas 6 alertas al abrir (útil para ensayar).
   var ALERTAS_INICIALES = Math.max(0, parseInt(p.get('alertas') || '0', 10));
   // ?repeticion=0 desactiva la repetición automática de la primera sangre.
@@ -1287,13 +1304,16 @@
       '</div>' +
       '<div class="jugador__datos">' +
         '<div class="jugador__top"><div class="jugador__nombre"></div><span class="jugador__rol" hidden></span></div>' +
-        '<div class="jugador__kda"></div><div class="objetos"></div>' +
+        '<div class="jugador__nick" hidden></div>' +
+        '<div class="jugador__campeon"></div>' +
+        '<div class="jugador__vision" title="Puntuación de visión"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><b></b></div><div class="jugador__kda"></div><div class="jugador__cs" aria-label="Súbditos"></div><div class="objetos"></div>' +
       '</div>';
     return {
       el: el, nivel: el.querySelector('.retrato__nivel'), anillo: el.querySelector('.retrato__anillo'),
       respawn: el.querySelector('.retrato__respawn'), nombre: el.querySelector('.jugador__nombre'),
+      nick: el.querySelector('.jugador__nick'),
       rol: el.querySelector('.jugador__rol'), hechizos: el.querySelectorAll('.hechizo'),
-      kda: el.querySelector('.jugador__kda'), objetos: el.querySelector('.objetos')
+      campeon: el.querySelector('.jugador__campeon'), vision: el.querySelector('.jugador__vision'), kda: el.querySelector('.jugador__kda'), cs: el.querySelector('.jugador__cs'), objetos: el.querySelector('.objetos')
     };
   }
 
@@ -1317,17 +1337,26 @@
     setTimeout(function () { if (aviso.parentNode) aviso.parentNode.removeChild(aviso); }, 2900);
   }
 
+  function inventarioSlots(jugador) {
+    var slots = [null, null, null, null, null, null, null];
+    (jugador.items || []).forEach(function (item) {
+      var n = item.slot;
+      if (typeof n !== 'number' || n < 0 || n > 6 || n % 1 || slots[n]) n = slots.indexOf(null);
+      if (n >= 0) slots[n] = item;
+    });
+    return slots;
+  }
+
   function actualizarObjetos(r, jugador, dd, previo) {
-    var idsAhora = jugador.items.map(function (o) { return o.id || 0; });
-    // Firma canónica (ordenada): un simple reordenamiento no obliga a redibujar.
-    var firma = idsAhora.slice().sort().join(',');
+    var inventario = inventarioSlots(jugador);
+    var firma = inventario.map(function (o) { return o ? (o.id || 0) + ':' + (o.count || 1) : '0'; }).join(',');
     if (previo && previo.items === firma) return firma;
 
     var idsPrevios = (previo && previo.ids) || [];
     var slotsPrevios = (previo && previo.slots) || [];
     var comprados = [];
-    for (var i = 0; i < 6; i++) {
-      var ahora = jugador.items[i];
+    for (var i = 0; i < 7; i++) {
+      var ahora = inventario[i];
       if (!ahora || !ahora.id) continue;
       // Compra real: el objeto no estaba antes en el inventario y llegó a una
       // ranura que estaba vacía o tenía otra cosa.
@@ -1337,13 +1366,15 @@
     }
 
     var html = '';
-    for (var j = 0; j < 6; j++) {
-      var item = jugador.items[j];
+    for (var j = 0; j < 7; j++) {
+      var item = inventario[j];
+      var clase = 'hueco' + (j === 6 ? ' hueco--trinket' : '');
       if (item && item.id) {
-        html += '<div class="hueco"><img src="' + iconoItemUrl(dd, item.id) + '" alt="" ' +
-          'onerror="this.parentNode.classList.add(\'hueco--vacio\');this.remove()" /></div>';
+        html += '<div class="' + clase + '" data-slot="' + j + '" title="' + esc(item.name || (j === 6 ? 'Trinket' : 'Objeto')) + '"><img src="' + iconoItemUrl(dd, item.id) + '" alt="" ' +
+          'onerror="this.parentNode.classList.add(\'hueco--vacio\');this.remove()" />' +
+          (item.count > 1 ? '<span class="hueco__cantidad">' + esc(item.count) + '</span>' : '') + '</div>';
       } else {
-        html += '<div class="hueco hueco--vacio"></div>';
+        html += '<div class="' + clase + ' hueco--vacio" data-slot="' + j + '"></div>';
       }
     }
     r.objetos.innerHTML = html;
@@ -1372,14 +1403,35 @@
       contenedor.insertBefore(r.el, contenedor.children[indice] || null);
     }
 
-    r.nombre.textContent = jugador.name || jugador.champion || '—';
+    // El alias del directorio manda como protagonista; el nick de Riot queda
+    // debajo solo si existe y es distinto.
+    var nickSecundario = nickJugador(jugador);
+    r.nombre.textContent = nombreJugador(jugador) || '—';
+    r.nombre.title = r.nombre.textContent;
+    var firmaNombre = r.nombre.textContent + '|' + r.nombre.parentElement.clientWidth;
+    if (r.nombre.dataset.ajuste !== firmaNombre) {
+      r.nombre.style.fontSize = '13px';
+      if (r.nombre.scrollWidth > r.nombre.clientWidth && r.nombre.clientWidth > 0) {
+        r.nombre.style.fontSize = Math.max(9, Math.floor(130 * r.nombre.clientWidth / r.nombre.scrollWidth) / 10) + 'px';
+      }
+      r.nombre.dataset.ajuste = firmaNombre;
+    }
+    r.nick.textContent = nickSecundario;
+    r.nick.hidden = !nickSecundario;
+    r.el.dataset.jugador = jugador.name;
     r.el.dataset.seguido = String(jugador.name || '').trim().toLowerCase() === seguido && seguido ? 'true' : 'false';
     var rol = ROL_NOMBRE[String(jugador.position || '').toUpperCase()] || '';
     r.rol.textContent = rol;
     r.rol.hidden = !rol;
     r.nivel.textContent = jugador.level;
-    r.kda.innerHTML = '<b>' + jugador.kills + '</b><s>/</s>' + jugador.deaths + '<s>/</s><i>' + jugador.assists + '</i>' +
-      ' · ' + jugador.cs + ' cs' + (jugador.wards ? ' · ' + Math.round(jugador.wards) + ' v' : '');
+    r.kda.innerHTML = '<b>' + jugador.kills + '</b><s>/</s>' + jugador.deaths + '<s>/</s><i>' + jugador.assists + '</i>';
+    r.campeon.textContent = jugador.champion || '';
+    r.cs.textContent = Number.isInteger(jugador.cs) && jugador.cs >= 0 ? String(jugador.cs) : '\u2014';
+    r.cs.title = 'CS reportado por Riot: ' + r.cs.textContent;
+    r.cs.setAttribute('aria-label', 'S\u00fabditos: ' + r.cs.textContent);
+    var vision = typeof jugador.wards === 'number' && isFinite(jugador.wards) ? Math.floor(Math.max(0, jugador.wards)) : null;
+    r.vision.querySelector('b').textContent = vision === null ? '—' : String(vision);
+    r.vision.setAttribute('aria-label', 'Puntuación de visión: ' + (vision === null ? 'sin dato' : vision));
     r.el.dataset.muerto = jugador.dead ? 'true' : 'false';
     if (jugador.dead && jugador.respawn > 0) {
       r.respawn.textContent = Math.ceil(jugador.respawn);
@@ -1397,7 +1449,7 @@
     estadoPrevio[clave] = {
       kills: jugador.kills, deaths: jugador.deaths, level: jugador.level,
       items: firmaItems, ids: jugador.items.map(function (o) { return o.id; }),
-      slots: jugador.items.map(function (o) { return o.id || null; }),
+      slots: inventarioSlots(jugador).map(function (o) { return o ? o.id || null : null; }),
       spells: [jugador.spells[0] || '', jugador.spells[1] || '']
     };
   }
@@ -1490,6 +1542,20 @@
     COLOR_AZUL = URL_COLOR_AZUL || azul.color || '';
     COLOR_ROJO = URL_COLOR_ROJO || rojo.color || '';
     document.getElementById('evento-competencia').textContent = String((cfg && cfg.competencia) || 'ANÁHUAC ESPORTS');
+    var competencia = String((cfg && cfg.competencia) || 'ANAHUAC ESPORTS');
+    var logo = String(p.get('logoCompetencia') || (cfg && cfg.competenciaLogo) || '');
+    ['competencia-logo', 'worlds-logo'].forEach(function (id) {
+      var imagen = document.getElementById(id);
+      if (imagen.getAttribute('src') !== logo) {
+        imagen.hidden = !logo;
+        imagen.onerror = function () { imagen.hidden = true; document.getElementById('competencia-siglas').hidden = false; };
+        if (logo) imagen.src = logo; else imagen.removeAttribute('src');
+      }
+    });
+    var abreviatura = document.getElementById('competencia-siglas');
+    abreviatura.textContent = siglas(competencia);
+    abreviatura.hidden = !!logo;
+    document.getElementById('worlds-competencia').textContent = competencia;
     var raiz = document.documentElement.style;
     if (COLOR_AZUL) raiz.setProperty('--lado-azul', COLOR_AZUL); else raiz.removeProperty('--lado-azul');
     if (COLOR_ROJO) raiz.setProperty('--lado-rojo', COLOR_ROJO); else raiz.removeProperty('--lado-rojo');
@@ -1505,7 +1571,8 @@
     PATRO_SEC = isFinite(segundos) && segundos >= 3 ? segundos : 8;
     PATROCINADORES = leerPatrocinadores(cfg);
     if (PATRO_URL === null && cfg && cfg.patroVisible === false) PATROCINADORES = [];
-    var destinos = [['nombre-azul', NOMBRE_AZUL], ['nombre-rojo', NOMBRE_ROJO],
+    var destinos = [['nombre-azul', SIGLAS_AZUL || siglas(NOMBRE_AZUL)], ['nombre-rojo', SIGLAS_ROJO || siglas(NOMBRE_ROJO)],
+                    ['equipo-sub-azul', NOMBRE_AZUL], ['equipo-sub-rojo', NOMBRE_ROJO],
                     ['pnombre-azul', NOMBRE_AZUL], ['pnombre-rojo', NOMBRE_ROJO],
                     ['intro-nombre-azul', NOMBRE_AZUL], ['intro-nombre-rojo', NOMBRE_ROJO],
                     ['intro-placa-nombre-azul', NOMBRE_AZUL], ['intro-placa-nombre-rojo', NOMBRE_ROJO]];
@@ -1728,6 +1795,20 @@
       .catch(function () { /* sin directorio se usan los campeones */ });
   }
 
+  // Nombre que se muestra: el alias del directorio si existe; si no, el nick.
+  function nombreJugador(jugador) {
+    var ficha = DIRECTORIO[String(jugador.name || '').trim().toLowerCase()];
+    var alias = ficha && ficha.alias ? String(ficha.alias).trim() : '';
+    return alias || jugador.name || jugador.champion || '';
+  }
+  // Nick de Riot para la segunda línea (vacío si no hay alias o es el mismo).
+  function nickJugador(jugador) {
+    var ficha = DIRECTORIO[String(jugador.name || '').trim().toLowerCase()];
+    var alias = ficha && ficha.alias ? String(ficha.alias).trim() : '';
+    var nick = String(jugador.name || '').trim();
+    return alias && nick && alias.toLowerCase() !== nick.toLowerCase() ? nick : '';
+  }
+
   function cargarHud() {
     fetch('/api/hud', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -1759,7 +1840,9 @@
     document.getElementById('barra-rojo').style.width = ((suma ? totalRojo / suma : 0.5) * 100).toFixed(1) + '%';
     var diferencia = totalAzul - totalRojo;
     var etiqueta = document.getElementById('oro-dif');
-    etiqueta.textContent = (diferencia > 0 ? '+' : diferencia < 0 ? '−' : '') + formatoOro(Math.abs(diferencia)) + ' en objetos';
+    etiqueta.textContent = '+' + formatoOro(Math.abs(diferencia));
+    etiqueta.hidden = diferencia === 0;
+    etiqueta.title = 'Ventaja en valor de objetos: ' + formatoOro(Math.abs(diferencia));
     etiqueta.className = 'oro__dif' + (diferencia > 0 ? ' oro__dif--azul' : diferencia < 0 ? ' oro__dif--rojo' : '');
     if (arrancado) animarUnaVez(etiqueta, 'marcador--salta', 600);
   }
@@ -1768,8 +1851,39 @@
      objetivo, calculados con los datos en vivo de la partida. */
   var infoPrevio = {};
 
+  var camaraRapida = null, camaraRapidaAt = 0, datosHudActuales = null, generacionCamara = 0;
+  function estadoCamara(datos) {
+    if (API !== '/api/lol/live') return datos.camara || {};
+    if (document.body.dataset.senal !== 'ok') return {};
+    if (camaraRapidaAt) return Date.now() - camaraRapidaAt < 1200 ? camaraRapida : {};
+    return datos.camara || {};
+  }
+  function jugadorCamara(nombre, jugadores) {
+    var key = String(nombre || '').trim().toLowerCase();
+    var encontrados = jugadores.filter(function(j) {
+      return [j.name, j.tag ? j.name + '#' + j.tag : '', j.championKey, j.champion].concat(j.cameraAliases || []).some(function(alias) {return key && String(alias || '').trim().toLowerCase() === key;});
+    });
+    return encontrados.length === 1 ? encontrados[0] : null;
+  }
+  function pintarDestacado(datos) {
+    var camara = estadoCamara(datos);
+    var jugadores = datos.teams.blue.players.concat(datos.teams.red.players);
+    var destacado = camara.confirmada === true ? jugadorCamara(camara.nombre, jugadores) : null;
+    var enCamara = !!destacado;
+    if (!destacado) destacado = jugadorCamara(camara.seleccion, jugadores);
+    var cuadro = document.getElementById('worlds-destacado');
+    cuadro.hidden = !datos.active;
+    document.getElementById('worlds-dest-titulo').textContent = enCamara ? 'En c\u00e1mara' : destacado ? (camara.adjunta ? 'Seleccionado \u00b7 sin confirmar' : 'Seleccionado \u00b7 c\u00e1mara libre') : camara.disponible ? 'C\u00e1mara libre' : 'C\u00e1mara sin confirmar';
+    document.getElementById('worlds-dest-nombre').textContent = destacado ? nombreJugador(destacado) : 'Sin jugador fijado';
+    document.getElementById('worlds-dest-datos').textContent = destacado ? destacado.kills + '/' + destacado.deaths + '/' + destacado.assists + '  |  ' + destacado.cs + ' CS' : 'Esperando selecci\u00f3n del cliente';
+    var retrato = document.getElementById('worlds-dest-retrato');
+    var url = destacado ? iconoCampeonUrl(datos.ddragon, destacado.championKey) : '';
+    if (retrato.dataset.url !== url) {retrato.dataset.url = url;retrato.innerHTML = url ? '<img src="' + esc(url) + '" alt="" />' : '';}
+    document.querySelectorAll('.jugador').forEach(function(fila) {fila.dataset.seguido = enCamara && fila.dataset.jugador === destacado.name ? 'true' : 'false';});
+  }
   function pintarInfo(datos) {
     var azul = datos.teams.blue, rojo = datos.teams.red;
+    pintarDestacado(datos);
 
     // Serie: nombres y pips de victorias.
     var a = parseInt(serie[0], 10), b = parseInt(serie[1], 10);
@@ -1789,51 +1903,6 @@
       caja.innerHTML = html;
     });
 
-    // Jugador destacado: el que el director fija como "En cámara" y, si no
-    // hay ninguno, la mejor valoración en vivo (kills, asistencias, muertes,
-    // CS y visión) entre los diez jugadores.
-    var todos = azul.players.concat(rojo.players).map(function (j) {
-      var valor = (j.kills || 0) * 3 + (j.assists || 0) * 1.2 - (j.deaths || 0) * 1.6
-                + (j.cs || 0) * 0.01 + (j.wards || 0) * 0.05;
-      return { j: j, valor: valor, lado: j.lado || '' };
-    }).sort(function (x, y) { return y.valor - x.valor; });
-    var etiqueta = 'Jugador destacado';
-    var mejor = null;
-    var seguido = String(datos.seguido || '').trim().toLowerCase();
-    if (seguido) {
-      for (var t = 0; t < todos.length; t++) {
-        if (String(todos[t].j.name || '').trim().toLowerCase() === seguido) {
-          mejor = todos[t].j;
-          etiqueta = 'En cámara';
-          break;
-        }
-      }
-    }
-    if (!mejor && todos.length) mejor = todos[0].j;
-    var etiquetaEl = document.getElementById('info-dest-etiqueta');
-    if (etiquetaEl && infoPrevio.etiqueta !== etiqueta) {
-      infoPrevio.etiqueta = etiqueta;
-      etiquetaEl.textContent = etiqueta;
-    }
-    if (mejor) {
-      var firma = [etiqueta, mejor.name, mejor.champion, mejor.kills, mejor.deaths, mejor.assists, mejor.cs].join('|');
-      if (infoPrevio.destacado !== firma) {
-        infoPrevio.destacado = firma;
-        var foto = document.getElementById('info-dest-foto');
-        var url = iconoCampeonUrl(window.__dd, mejor.championKey);
-        var letra = (mejor.champion || '?').charAt(0).toUpperCase();
-        foto.innerHTML = url
-          ? '<img src="' + url + '" alt="" onerror="this.parentNode.innerHTML=\'<span>' + letra + '</span>\'" />'
-          : '<span>' + letra + '</span>';
-        document.getElementById('info-dest-nombre').textContent = mejor.name || mejor.champion || '—';
-        document.getElementById('info-dest-kda').innerHTML =
-          '<b>' + mejor.kills + '</b> / ' + mejor.deaths + ' / <i>' + mejor.assists + '</i>';
-        document.getElementById('info-dest-extra').textContent =
-          mejor.cs + ' cs · ' + Math.round(mejor.wards || 0) + ' de visión · ' +
-          (typeof equipo === 'function' ? equipo(mejor.lado) : '');
-      }
-    }
-
     // En ARAM no aparecen dragón ni Barón: mostrar un dato válido del mapa.
     if (Number(datos.mapNumber) === 12) {
       var torres = (azul.objectives.towers || 0) + ' — ' + (rojo.objectives.towers || 0);
@@ -1849,10 +1918,10 @@
     // Próximo objetivo: el que aparezca antes (dragón o barón).
     var restanteDragon = datos.timers.dragon - datos.gameTime;
     var restanteBaron = datos.timers.baron - datos.gameTime;
-    var esDragon = restanteDragon > 0 && (restanteBaron <= 0 || restanteDragon <= restanteBaron);
+    var esDragon = Math.max(0, restanteDragon) <= Math.max(0, restanteBaron);
     var clave = esDragon ? 'dragon' : 'baron';
     var restante = esDragon ? restanteDragon : restanteBaron;
-    var firmaObjetivo = clave + '|' + (restante <= 0 ? 'listo' : Math.ceil(restante));
+    var firmaObjetivo = clave + '|' + (datos.timers.dragonType || '') + '|' + (restante <= 0 ? 'listo' : Math.ceil(restante));
     if (infoPrevio.objetivo !== firmaObjetivo) {
       infoPrevio.objetivo = firmaObjetivo;
       var icono = document.getElementById('info-obj-ico');
@@ -1863,7 +1932,7 @@
       var listo = restante <= 0;
       if (cajaObjetivo) cajaObjetivo.classList.toggle('info-objetivo--listo', listo);
       document.getElementById('info-obj-tiempo').textContent = listo ? 'LISTO' : relojJuego(restante);
-      document.getElementById('info-obj-nombre').textContent = clave === 'dragon' ? 'Dragón' : 'Barón';
+      document.getElementById('info-obj-nombre').textContent = clave === 'dragon' ? (datos.timers.dragonType === 'Elder' ? 'Dragón anciano' : 'Dragón') : 'Barón';
     }
   }
 
@@ -1933,12 +2002,13 @@
 
   function pintarTemporizador(caja, anillo, salida, clave, valor, tiempoJuego) {
     var restante = valor - tiempoJuego;
-    var intervalo = INTERVALO_OBJ[clave] || 300;
+    var intervalo = clave === 'dragon' && caja.dataset.tipo === 'Elder' ? 360 : (INTERVALO_OBJ[clave] || 300);
     var avance = Math.min(restante, intervalo) / intervalo;
     anillo.style.strokeDashoffset = (CIRCUNFERENCIA * Math.max(0, Math.min(1, avance))).toFixed(1);
+    caja.title = 'Calculado con el reloj de partida y los eventos de objetivos';
     caja.classList.toggle('objetivo-timer--listo', restante <= 0);
     caja.classList.toggle('objetivo-timer--pronto', restante > 0 && restante <= 60);
-    salida.textContent = restante <= 0 ? 'LISTO' : (restante > 90 ? relojJuego(restante) : Math.ceil(restante) + 's');
+    salida.textContent = restante <= 0 ? 'LISTO' : (restante > 90 ? relojJuego(restante).replace(/^0/, '') : Math.ceil(restante) + 's');
   }
 
   /* ── Inhibidores caídos: cuenta atrás local (reaparición a 300 s) ──── */
@@ -1963,7 +2033,7 @@
       var lista = porLado[lado].sort(function (a, b) { return a.resta - b.resta; }).slice(0, 3);
       cajas[lado].innerHTML = lista.map(function (x) {
         return '<span class="inhib-chip' + (x.resta <= 60 ? ' inhib-chip--pronto' : '') + '">' +
-          iconoSvg('i-inhib') + relojJuego(x.resta) + '</span>';
+          iconoSvg('i-inhib') + '<b>INHIB</b><time>' + relojJuego(x.resta) + '</time>' + '</span>';
       }).join('');
     });
   }
@@ -1993,12 +2063,12 @@
     if (evento.tipo === 'kill') {
       el.classList.add(evento.lado === 'blue' ? 'kf--azul' : 'kf--rojo');
       var a = evento.asesino || {}, v = evento.victima || {};
-      var ua = iconoCampeonUrl(dd, a.clave), uv = iconoCampeonUrl(dd, v.clave);
+      var ua = iconoCampeonUrl(dd, a.clave), uv = v.clave ? 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/' + encodeURIComponent(v.clave) + '_0.jpg' : '';
       el.innerHTML =
         (ua ? '<img class="kf__champ" src="' + ua + '" alt="" />' : '<span class="kf__champ"></span>') +
         '<span class="kf__quien">' + esc(a.nombre || '—') + '</span>' +
         '<span class="kf__marca">✕</span>' +
-        (uv ? '<img class="kf__champ" src="' + uv + '" alt="" />' : '<span class="kf__champ"></span>') +
+        '<span class="kf__victima">' + (uv ? '<img class="kf__splash" src="' + uv + '" alt="' + esc(v.campeon || v.clave) + '" />' : '') + '</span>' +
         '<span class="kf__quien kf__quien--cae">' + esc(v.nombre || '—') + '</span>';
     } else if (evento.tipo === 'multikill' || evento.tipo === 'ace') {
       el.classList.add('kf--objetivo');
@@ -2271,8 +2341,13 @@
       setTimeout(function () { introDemo.dataset.fase = 'duelo'; }, 12100);
       setTimeout(function () { introDemo.dataset.fase = 'salida'; }, 13200);
     }
-    cicloIntroDemo();
-    setInterval(cicloIntroDemo, 15000);
+    var faseIntroDemo = p.get('fase');
+    if (['entrada', 'corte', 'salida', 'azul', 'rojo', 'duelo'].indexOf(faseIntroDemo) >= 0) {
+      introDemo.dataset.fase = faseIntroDemo;
+    } else {
+      cicloIntroDemo();
+      setInterval(cicloIntroDemo, 15000);
+    }
   }
 
   /* ── Pintado general ───────────────────────────────────────────────── */
@@ -2379,10 +2454,13 @@
     caja.innerHTML = nombres.map(function (n) { return '<span>' + esc(n) + '</span>'; }).join('');
   }
 
+  var ultimoTiempoPartida = null;
   function pintar(datos) {
+    datosHudActuales = datos;
     var azul = datos.teams.blue, rojo = datos.teams.red, dd = datos.ddragon;
     var mapa = Number(datos.mapNumber || 11);
-    if (datos.active && !partidaActivaAnterior) {
+    var rebobinado = datos.active && ultimoTiempoPartida !== null && datos.gameTime < ultimoTiempoPartida - 1;
+    if (datos.active && (!partidaActivaAnterior || rebobinado)) {
       // EventID se reutiliza entre partidas. Limpiar también las referencias a
       // filas, compras e inhibidores antes de pintar una partida nueva.
       estadoPrevio = {};
@@ -2392,7 +2470,9 @@
       arrancado = false;
       document.getElementById('killfeed').textContent = '';
     }
+    if (!datos.active || rebobinado || !partidaActivaAnterior) {camaraRapida = null;camaraRapidaAt = 0;generacionCamara++;}
     partidaActivaAnterior = Boolean(datos.active);
+    ultimoTiempoPartida = datos.active ? datos.gameTime : null;
     window.__dd = dd;
     if (dd) cargarHechizos(dd);
     if (datos.active) {
@@ -2404,10 +2484,12 @@
       pintarPlacaJugadores('rojo');
     }
     document.body.dataset.datos = datos.active ? 'si' : 'no';
+    // El HUD solo aparece cuando el cronómetro de partida ya corre.
+    document.body.dataset.inicio = (datos.active && Number(datos.gameTime) > 0) ? 'si' : 'no';
     document.body.dataset.mapa = String(mapa);
 
-    document.getElementById('nombre-azul').textContent = NOMBRE_AZUL;
-    document.getElementById('nombre-rojo').textContent = NOMBRE_ROJO;
+    document.getElementById('nombre-azul').textContent = SIGLAS_AZUL || siglas(NOMBRE_AZUL);
+    document.getElementById('nombre-rojo').textContent = SIGLAS_ROJO || siglas(NOMBRE_ROJO);
     pintarEscudo('escudo-azul', LOGO_AZUL, SIGLAS_AZUL || siglas(NOMBRE_AZUL), false, COLOR_AZUL);
     pintarEscudo('escudo-rojo', LOGO_ROJO, SIGLAS_ROJO || siglas(NOMBRE_ROJO), false, COLOR_ROJO);
     pintarSerie();
@@ -2423,12 +2505,16 @@
 
     pintarObjetivos(document.getElementById('obj-azul'), azul.objectives, mapa);
     pintarObjetivos(document.getElementById('obj-rojo'), rojo.objectives, mapa);
+    document.getElementById('tmp-dragon').dataset.tipo = datos.timers.dragonType || 'Dragon';
     pintarTemporizador(document.getElementById('tmp-dragon'), document.getElementById('ring-dragon'),
       document.getElementById('t-dragon'), 'dragon', datos.timers.dragon, datos.gameTime);
     pintarTemporizador(document.getElementById('tmp-baron'), document.getElementById('ring-baron'),
       document.getElementById('t-baron'), 'baron', datos.timers.baron, datos.gameTime);
 
     if (!datos.active) {
+      invalidarObjetivos();
+    generacionCamara++;
+    camaraRapida = {};camaraRapidaAt = Date.now();
       arrancado = false;
       document.body.dataset.oro = 'no';
       return;
@@ -2442,7 +2528,18 @@
     estadoPrevio.__objAzul = Object.assign({}, azul.objectives);
     estadoPrevio.__objRojo = Object.assign({}, rojo.objectives);
 
-    var seguido = String(datos.seguido || '').trim().toLowerCase();
+    var camaraActual = estadoCamara(datos);
+    var confirmado = camaraActual.confirmada === true ? jugadorCamara(camaraActual.nombre, azul.players.concat(rojo.players)) : null;
+    var seguido = confirmado ? String(confirmado.name).trim().toLowerCase() : '';
+    var paresAzules = ordenarJugadores(azul.players), paresRojos = ordenarJugadores(rojo.players);
+    var dueloHtml = '';
+    for (var carril = 0; carril < Math.max(paresAzules.length, paresRojos.length); carril++) {
+      var ja = paresAzules[carril], jr = paresRojos[carril];
+      var conocido = ja && jr && typeof ja.itemsValue === 'number' && typeof jr.itemsValue === 'number';
+      var dif = conocido ? ja.itemsValue - jr.itemsValue : 0;
+      dueloHtml += '<div class="duelo" data-lado="' + (dif > 0 ? 'blue' : dif < 0 ? 'red' : '') + '" title="Diferencia de valor de objetos"><b>' + (conocido ? String(Math.round(Math.abs(dif))) : '—') + '</b></div>';
+    }
+    document.getElementById('duelos').innerHTML = dueloHtml;
     ordenarJugadores(azul.players).forEach(function (j, i) {
       pintarJugador(j, dd, document.getElementById('jugadores-azul'), i, seguido);
     });
@@ -2492,28 +2589,71 @@
       .then(function (datos) {
         ultimaRespuestaAt = Date.now();
         document.body.dataset.senal = 'ok';
-        document.getElementById('texto-senal').textContent = 'Sin datos de partida · abre el cliente de LoL';
         pintar(datos);
       })
       .catch(function () {
+        invalidarSeguimiento();
         var retraso = Date.now() - ultimaRespuestaAt;
         if (document.body.dataset.datos === 'si' && ultimaRespuestaAt && retraso < 10000) {
           document.body.dataset.senal = 'retrasada';
-          document.getElementById('texto-senal').textContent = 'Señal retrasada · reconectando';
         } else {
           document.body.dataset.senal = 'sin';
-          document.getElementById('texto-senal').textContent = 'Sin datos de partida · revisa el cliente de LoL';
           pintar(vacio);
         }
       })
       .finally(function () { clearTimeout(limite); cicloEnCurso = false; });
   }
 
+  var lecturaCamaraEnCurso = false;
+  function leerCamaraRapida() {
+    if (document.body.dataset.senal !== 'ok') return;
+    if (API !== '/api/lol/live' || lecturaCamaraEnCurso || !datosHudActuales || !datosHudActuales.active || !ultimaRespuestaAt || Date.now() - ultimaRespuestaAt >= 3000) return;
+    lecturaCamaraEnCurso = true;
+    var generacion = generacionCamara;
+    var controller = new AbortController();
+    var timeout = setTimeout(function() {controller.abort();}, 900);
+    fetch('/api/lol/seguimiento', {cache:'no-store',signal:controller.signal})
+      .then(function(r) {return r.ok ? r.json() : Promise.reject(r.status);})
+      .then(function(camara) {if (generacion !== generacionCamara) return;camaraRapida = camara;camaraRapidaAt = Date.now();})
+      .catch(function() {if (generacion !== generacionCamara) return;camaraRapida = {};camaraRapidaAt = Date.now();})
+      .finally(function() {clearTimeout(timeout);lecturaCamaraEnCurso = false;if (datosHudActuales) pintarDestacado(datosHudActuales);});
+  }
+  setInterval(function() {
+    leerCamaraRapida();
+    if (datosHudActuales && camaraRapidaAt && Date.now() - camaraRapidaAt >= 1200) pintarDestacado(datosHudActuales);
+  },250);
+
   activarIconosEstaticos();
   cargarHud();
   setInterval(cargarHud, 5000);
   ciclo();
   setInterval(ciclo, CADA);
+  function invalidarObjetivos() {
+    ['dragon', 'baron'].forEach(function (clave) {
+      var caja = document.getElementById('tmp-' + clave);
+      caja.classList.remove('objetivo-timer--listo', 'objetivo-timer--pronto');
+      document.getElementById('t-' + clave).textContent = '—';
+      caja.title = 'Sin datos actuales de partida';
+    });
+    document.getElementById('info-objetivo').classList.remove('info-objetivo--listo');
+    document.getElementById('info-obj-tiempo').textContent = '—';
+    infoPrevio.objetivo = '';
+  }
+  function invalidarSeguimiento() {
+    invalidarObjetivos();
+    generacionCamara++;
+    camaraRapida = {};camaraRapidaAt = Date.now();
+    if (datosHudActuales) pintarDestacado(datosHudActuales);
+    var destacadoTitulo = document.getElementById('worlds-dest-titulo');
+    if (destacadoTitulo && destacadoTitulo.textContent === 'En c\u00e1mara') destacadoTitulo.textContent = 'Seguimiento sin confirmar';
+    var etiqueta = document.getElementById('info-dest-etiqueta');
+    if (etiqueta && etiqueta.textContent === 'En cámara') {
+      etiqueta.textContent = 'Seguimiento sin confirmar';
+      infoPrevio.etiqueta = '';
+    }
+    document.querySelectorAll('[data-seguido="true"]').forEach(function (fila) { fila.dataset.seguido = 'false'; });
+  }
+  setInterval(function () { if (ultimaRespuestaAt && Date.now() - ultimaRespuestaAt > 3000) invalidarSeguimiento(); }, 500);
 
   setInterval(function () {
     var d = new Date();
@@ -2521,5 +2661,6 @@
   }, 1000);
 </script>
 <script src="cinta.js"></script>
+<script type="module" src="rift-background.js"></script>
 </body>
 </html>

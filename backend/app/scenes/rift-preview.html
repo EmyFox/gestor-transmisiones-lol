@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OBS FOX · Grieta del Invocador</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101824}#rift{position:absolute;inset:0}canvas{display:block;width:100%;height:100%}</style></head>
+<body><div id="rift" aria-hidden="true"></div>
+<script type="module">import { mountRift } from './rift-background.js'; const view=mountRift(document.getElementById('rift'),()=>true,new URLSearchParams(location.search).get('view')==='analysis'?'analysis':'intro');addEventListener('pagehide',view.destroy,{once:true});</script>
+</body></html>

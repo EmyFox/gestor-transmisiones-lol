@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import cx from 'classnames';
 
 import css from './style/index.module.scss';
@@ -69,6 +70,7 @@ const construirDemo = (base, indice) => {
         if (accion.tipo === 'ban') {
             equipo.bans[accion.slot] = {
                 champion: {
+                    idName: accion.id,
                     name: accion.nombre,
                     squareImg: `${base}/champion/${accion.id}_square.png`,
                     splashImg: `${base}/champion/${accion.id}_splash.jpg`
@@ -80,6 +82,7 @@ const construirDemo = (base, indice) => {
             equipo.picks[accion.slot] = {
                 displayName: accion.jugador,
                 champion: {
+                    idName: accion.id,
                     name: accion.nombre,
                     loadingImg: `${base}/champion/${accion.id}_loading.jpg`,
                     splashImg: `${base}/champion/${accion.id}_splash.jpg`
@@ -247,13 +250,24 @@ const Overlay = ({ state, config, brand, jugadores }) => {
     const pasoFijo = params.get('paso');
     const evento = params.get('evento');
 
+    useEffect(() => {
+        const fit = () => document.documentElement.style.setProperty('--draft-scale',
+            String(Math.min(window.innerWidth / 1920, window.innerHeight / 1080, 1)));
+        fit();
+        window.addEventListener('resize', fit);
+        return () => {
+            window.removeEventListener('resize', fit);
+            document.documentElement.style.removeProperty('--draft-scale');
+        };
+    }, []);
+
     const misiones = (brand && Array.isArray(brand.cinta) && brand.cinta.length)
         ? brand.cinta.filter((t) => String(t || '').trim())
         : (evento ? ['Anáhuac Esports', 'League of Legends', evento, 'Picks y baneos'] : CINTA_POR_DEFECTO);
 
         const backendUrl = params.get('backend') || (Window.PB && Window.PB.backend) || '';
     const httpBackend = backendUrl ? backendUrl.replace('ws://', 'http://').replace('wss://', 'https://') : '';
-    const cacheBase = httpBackend ? `${httpBackend}/cache/16.19.1` : 'http://127.0.0.1:8999/cache/16.19.1';
+    const cacheBase = demo ? '/draft-cache/16.19.1' : httpBackend ? `${httpBackend}/cache/16.19.1` : 'http://127.0.0.1:8999/cache/16.19.1';
 
     // ── Simulación del modo demo: recorre el guion como un draft real ──
     const [tick, setTick] = useState(0);
@@ -360,6 +374,7 @@ const Overlay = ({ state, config, brand, jugadores }) => {
     const splash = (pickActivo && pickActivo.champion.splashImg) || (banActivo && banActivo.champion.splashImg) || '';
     if (splash) heroeRef.current = splash;
     const heroe = heroeRef.current;
+    const splashActivo = Boolean(pickActivo || banActivo);
 
     if (!activate && hideIdle) {
         return null;
@@ -369,15 +384,19 @@ const Overlay = ({ state, config, brand, jugadores }) => {
     const phase = PHASES[phaseKey] || 'Preparación';
     const faseTipo = phaseKey.indexOf('BAN') === 0 ? 'ban' : 'pick';
     const enBaneo = Boolean(activate) && faseTipo === 'ban';
+    const heroeHost = typeof document !== 'undefined' ? document.getElementById('draft-hero') : null;
+    const heroeLayer = activate && !transparent && heroeHost ? createPortal(
+        <div className={cx(css.heroeMarco, { [css.heroeBan]: enBaneo, [css.heroeIdle]: !splashActivo })}>
+            <FondoHeroe url={heroe} />
+        </div>,
+        heroeHost
+    ) : null;
 
     return (
+        <>
         <div className={transparent ? 'stage stage--transparente stage--draft' : 'stage stage--draft'}>
-            <div className={cx(css.heroeMarco, { [css.heroeBan]: enBaneo })}>
-                <FondoHeroe url={heroe} />
-            </div>
             <div className={css.velo} />
             <div className={cx(css.veloRojo, { [css.veloRojoOn]: enBaneo })} />
-            <div className="filete filete--arriba" />
 
             <div className={css.marco}>
                 <EventHeader
@@ -511,7 +530,6 @@ const Overlay = ({ state, config, brand, jugadores }) => {
                     </div>
 
                     <span className={css.introFlash} />
-                    <div className="filete filete--arriba" />
                 </div>
             ) : null}
 
@@ -522,6 +540,8 @@ const Overlay = ({ state, config, brand, jugadores }) => {
                 </div>
             </div>
         </div>
+        {heroeLayer}
+        </>
     );
 };
 

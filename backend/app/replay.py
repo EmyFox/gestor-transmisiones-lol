@@ -157,14 +157,16 @@ INTERFAZ_CLAVES: tuple[str, ...] = (
 )
 
 # HUD de retransmisión: se conservan el minimapa (con su marco), el cuadro de
-# cámara y los controles de reproducción (timeline). Ojo: ``interfaceAll`` es
-# la compuerta maestra y debe quedar en True; si se apaga, el cliente oculta
-# todo (incluido el minimapa) aunque las banderas individuales estén activas.
+# cámara y los controles de reproducción. El timeline del cliente (la barra de
+# avance para rebobinar) queda oculto: en emisión estorba y tapa el marcador.
+# Ojo: ``interfaceAll`` es la compuerta maestra y debe quedar en True; si se
+# apaga, el cliente oculta todo (incluido el minimapa) aunque las banderas
+# individuales estén activas.
 PRESET_HUD: dict[str, bool] = {clave: False for clave in INTERFAZ_CLAVES}
 PRESET_HUD["interfaceAll"] = True
 PRESET_HUD["interfaceMinimap"] = True
 PRESET_HUD["interfaceTarget"] = True
-PRESET_HUD["interfaceTimeline"] = True
+PRESET_HUD["interfaceTimeline"] = False
 PRESET_HUD["interfaceReplay"] = True
 
 # Durante la jugada el overlay de OBS dibuja el único rótulo necesario.
@@ -187,6 +189,91 @@ def estado_interfaz() -> dict[str, Any]:
     return {"disponible": True, "interfaz": {clave: render.get(clave) for clave in INTERFAZ_CLAVES}}
 
 
+def jugador_en_camara() -> dict[str, Any]:
+    """Jugador que la cámara sigue de verdad según la Replay API.
+
+    ``selectionName`` es la unidad seleccionada en el cliente de LoL y
+    ``cameraAttached`` indica si la cámara va pegada a ella. Con cámara libre
+    devuelve el nombre vacío. Una selección solicitada nunca confirma seguimiento.
+    """
+    try:
+        render = dict(_peticion("/replay/render", timeout=0.35))
+        sequence = dict(_peticion("/replay/sequence", timeout=0.35))
+    except Exception:  # noqa: BLE001 - la cámara es información extra
+        return {"nombre": "", "adjunta": False, "confirmada": False, "disponible": False}
+    # El cliente recuerda la última selección aunque sueltes la cámara: solo
+    # cuenta como «en cámara» si la cámara va realmente pegada a la unidad.
+    adjunta = render.get("cameraAttached") is True
+    # Position keyframes can move the camera even while attachment stays true.
+    overridden = any(sequence.get(k) for k in ("cameraPosition", "cameraRotation", "selectionOffset"))
+    with _lock:
+        overridden = overridden or bool(_estado.get("orbitando") or _estado.get("presentacion"))
+    confirmed = bool(adjunta and render.get("selectionName") and render.get("cameraMode") == "fps" and not overridden)
+    return {
+        "nombre": str(render.get("selectionName") or "").strip() if confirmed else "",
+        "seleccion": str(render.get("selectionName") or "").strip(),
+        "adjunta": adjunta,
+        "confirmada": confirmed,
+        "disponible": True,
+        "motivo": "Secuencia de cámara activa" if overridden else "",
+    }
+
+
+def activar_camara_automatica() -> dict[str, Any]:
+    """Return camera ownership to the client's native directed camera."""
+    return fijar_camara_jugador('', modo_auto='focus')
+
+
+def fijar_camara_jugador(nombre: str, alternativas: tuple[str, ...] = (), *, confirmar: bool = True, modo_auto: str = 'top') -> dict[str, Any]:
+    """Pega la cámara del cliente al jugador indicado (o la libera).
+
+    Selecciona la unidad con ``selectionName`` y activa ``cameraAttached`` para
+    que el cliente siga al jugador durante la partida; con nombre vacío se
+    suelta la cámara. No pisa una repetición, órbita ni secuencia en curso.
+    """
+    if not disponible():
+        return {"ok": False, "motivo": "La Replay API no está disponible: abre el cliente en espectador o repetición."}
+    with _lock:
+        ocupado = _estado.get("activa") or _estado.get("orbitando") or _estado.get("presentacion")
+    if ocupado:
+        return {"ok": False, "motivo": "Hay una repetición o presentación en curso; espera a que termine."}
+    try:
+        secuencia = dict(_peticion("/replay/sequence", timeout=1.5))
+    except Exception:  # noqa: BLE001
+        secuencia = {}
+    if any(isinstance(valor, list) and valor for valor in secuencia.values()):
+        return {"ok": False, "motivo": "Hay una secuencia de cámara activa; desactívala o espera a que termine."}
+
+    objetivo = str(nombre or "").strip()
+    try:
+        if objetivo:
+            if not confirmar:
+                _peticion('/replay/render', _camara_seguimiento((alternativas or (objetivo,))[0]), timeout=0.5)
+                # Maintenance acknowledges the command only; fresh reads are
+                # still the sole evidence used by the HUD.
+                return {'ok': True, 'solicitada': True}
+            elegido = _fijar_asesino(alternativas or (objetivo,))
+            if not elegido:
+                return {"ok": False, "motivo": f"El cliente no confirmó seguimiento de «{objetivo}»."}
+        else:
+            # 'focus' is the native directed camera; 'top' is manual overhead.
+            _peticion("/replay/render", {"cameraAttached": False, "cameraMode": modo_auto, "selectionName": ""}, timeout=2.5)
+        actual = dict(_peticion("/replay/render", timeout=2))
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "motivo": f"{type(exc).__name__}: {exc}"}
+    sigue = str(actual.get("selectionName") or "").strip()
+    adjunta = actual.get("cameraAttached") is True
+    if ((objetivo and not (adjunta and sigue.casefold() == elegido.casefold()))
+            or (not objetivo and actual.get('cameraMode') != modo_auto)):
+        return {
+            "ok": False,
+            "motivo": f"El cliente no fijó la cámara en «{objetivo}» (sigue «{sigue or 'libre'}»).",
+            "nombre": sigue,
+            "adjunta": adjunta,
+        }
+    return {"ok": True, "nombre": sigue if objetivo and adjunta else "", "adjunta": adjunta, "confirmada": bool(objetivo and adjunta)}
+
+
 def configurar_interfaz(opciones: dict[str, Any]) -> dict[str, Any]:
     """Aplica un juego de interruptores de interfaz en el cliente."""
     if not disponible():
@@ -196,6 +283,55 @@ def configurar_interfaz(opciones: dict[str, Any]) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "motivo": f"{type(exc).__name__}: {exc}"}
     return {"ok": True, "aplicado": opciones}
+
+
+# ── Niebla de guerra ────────────────────────────────────────────────────────
+# La Replay API solo expone un booleano. Con la niebla activa el cliente revela
+# únicamente la visión del equipo observado; el operador cambia de equipo en el
+# cliente. Se controla con FOX_NIEBLA_GUERRA (1 = activa, por defecto; 0 = sin
+# niebla, se ven los dos equipos).
+
+
+def niebla_esperada() -> bool:
+    return os.environ.get("FOX_NIEBLA_GUERRA", "1") == "1"
+
+
+def estado_niebla() -> dict[str, Any]:
+    """Niebla de guerra actual del cliente, si la Replay API responde."""
+    if not disponible():
+        return {"disponible": False}
+    try:
+        render = dict(_peticion("/replay/render", timeout=1.5))
+    except Exception as exc:  # noqa: BLE001
+        return {"disponible": False, "error": type(exc).__name__}
+    return {"disponible": True, "fogOfWar": render.get("fogOfWar")}
+
+
+def configurar_niebla(mostrar: bool) -> dict[str, Any]:
+    """Activa o desactiva la niebla de guerra del cliente."""
+    if not disponible():
+        return {"ok": False, "motivo": "La Replay API no está disponible: abre el cliente en espectador o repetición."}
+    try:
+        _peticion("/replay/render", {"fogOfWar": bool(mostrar)}, timeout=2.5)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "motivo": f"{type(exc).__name__}: {exc}"}
+    return {"ok": True, "fogOfWar": bool(mostrar)}
+
+
+def asegurar_niebla() -> bool:
+    """Deja la niebla en el modo configurado. True si hubo que corregirla."""
+    deseada = niebla_esperada()
+    try:
+        actual = dict(_peticion("/replay/render", timeout=1.5)).get("fogOfWar")
+    except Exception:  # noqa: BLE001
+        return False
+    if actual is None or bool(actual) == deseada:
+        return False
+    try:
+        _peticion("/replay/render", {"fogOfWar": deseada}, timeout=2.5)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _interfaz_repeticion(render: dict[str, Any]) -> dict[str, bool]:
@@ -284,23 +420,42 @@ def _esperar(segundos: float) -> bool:
     return not _cancelar.is_set()
 
 
+def _camara_seguimiento(nombre: str) -> dict[str, Any]:
+    # Attachment controls the FPS camera. In top mode selectionName selects
+    # the unit without centering/following it. Keep the usual broadcast view.
+    altura = 1900.0
+    inclinacion = 56.0
+    return {
+        'cameraMode': 'fps', 'selectionName': nombre, 'cameraAttached': True,
+        'cameraRotation': {'x': 0, 'y': inclinacion, 'z': 0},
+        'cameraLockX': False, 'cameraLockY': False, 'cameraLockZ': False,
+        'selectionOffset': {'x': 0, 'y': altura, 'z': -altura / math.tan(math.radians(inclinacion))},
+    }
+
+
 def _fijar_asesino(nombres: tuple[str, ...]) -> str:
     """Selecciona al asesino en el cliente y confirma que la cámara lo sigue."""
     vistos: set[str] = set()
+    identidades = {s.strip().casefold() for s in nombres if s.strip()}
     for nombre in nombres:
         nombre = nombre.strip()
         if not nombre or nombre.casefold() in vistos:
             continue
         vistos.add(nombre.casefold())
         try:
-            _peticion("/replay/render", {
-                "cameraMode": "top", "selectionName": nombre, "cameraAttached": True,
-                "selectionOffset": {"x": 0, "y": 0, "z": 0},
-            }, timeout=2)
-            actual = _peticion("/replay/render", timeout=2)
-            if (actual.get("cameraAttached")
-                    and str(actual.get("selectionName") or "").casefold() == nombre.casefold()):
-                return nombre
+            _peticion("/replay/render", _camara_seguimiento(nombre), timeout=2)
+            # A POST can echo an invalid name before the game resolves it.
+            # Confirm after game ticks, accepting the canonical player name
+            # returned when a champion alias was selected.
+            time.sleep(1.1)
+            for intento in range(4):
+                actual = _peticion("/replay/render", timeout=2)
+                seleccionado = str(actual.get("selectionName") or "").strip()
+                if (actual.get("cameraAttached") is True
+                        and seleccionado.casefold() in identidades):
+                    return seleccionado
+                if intento < 3:
+                    time.sleep(0.075)
         except Exception:
             continue
     return ""
@@ -309,7 +464,7 @@ def _fijar_asesino(nombres: tuple[str, ...]) -> str:
 def _asegurar_asesino(nombre: str, alternativas: tuple[str, ...]) -> str:
     try:
         actual = _peticion("/replay/render", timeout=2)
-        if (actual.get("cameraAttached")
+        if (actual.get("cameraAttached") is True
                 and str(actual.get("selectionName") or "").casefold() == nombre.casefold()):
             return nombre
     except Exception:
@@ -1150,6 +1305,7 @@ def repetir(
     victima_clave: str = "",
     tipo: str = "",
     etiqueta: str = "",
+    nombres_confirmables: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """Lanza la repetición de un evento (en segundo plano).
 
@@ -1254,7 +1410,7 @@ def repetir(
                        zoom_epico=zoom_epico, impacto=impacto,
                        tiempo_evento=tiempo_evento if epica else None,
                        fin_juego=fin_juego,
-                       nombres_asesino=(asesino, campeon, clave) if asesino != "Prueba del sistema" else (),
+                       nombres_asesino=(nombres_confirmables if nombres_confirmables is not None else (asesino, campeon, clave)) if asesino != "Prueba del sistema" else (),
                         camara_previa=render, pausa_previa=pausa_previa,
                         velocidad_previa=velocidad_previa)
         finally:

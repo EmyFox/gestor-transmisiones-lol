@@ -3,8 +3,10 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypeVar
+from urllib.parse import urlparse
 
 import obsws_python as obs
 from dotenv import load_dotenv, set_key
@@ -63,8 +65,10 @@ def _persist_password(password: str) -> None:
 
 def forget_saved_password() -> bool:
     """Borra la contraseÃ±a guardada en memoria y en backend/.env."""
-    global _runtime_password
+    global _runtime_password, _estado_fallo_hasta, _estado_fallo
     _runtime_password = None
+    _estado_fallo_hasta = 0.0
+    _estado_fallo = None
     os.environ.pop("FOX_OBS_PASSWORD", None)
     try:
         if ENV_PATH.exists():
@@ -81,12 +85,26 @@ def _scenes_base() -> str:
 
 
 # Sube este nÃºmero cuando cambie el diseÃ±o: fuerza a OBS a recargar la pÃ¡gina.
-OVERLAY_VERSION = "46"
-GAMEPLAY_OVERLAY_VERSION = "55"
+OVERLAY_VERSION = "47"
+GAMEPLAY_OVERLAY_VERSION = "71"
+# Versión propia del análisis pre game: al subirla, solo esa escena se recarga
+# sin reiniciar las animaciones del resto de overlays.
+ANALYSIS_OVERLAY_VERSION = "6"
 
 # Escena de análisis pre game (comparativa por carril con datos de Riot).
 ANALYSIS_SCENE = "OBS FOX | Análisis pre game"
 ANALYSIS_SOURCE = "OBS FOX | Overlay · Análisis pre game"
+
+# Pantallas de video (Media Source de OBS). Son clips locales de 5 s en bucle:
+# sustituyen a un overlay HTML para no mantener código de escenas que solo
+# muestran una animación. Viven en ``scenes/media`` dentro del proyecto.
+MEDIA_DIR = Path(__file__).resolve().parent / "scenes" / "media"
+CARGA_SCENE = "OBS FOX | Pantalla de carga"
+CARGA_SOURCE = "OBS FOX | Video · Pantalla de carga"
+PROBLEMAS_SCENE = "OBS FOX | Problemas técnicos"
+PROBLEMAS_SOURCE = "OBS FOX | Video · Problemas técnicos"
+DESPEDIDA_SCENE = "OBS FOX | Despedida"
+DESPEDIDA_SOURCE = "OBS FOX | Video · Despedida"
 
 # Mesa de análisis (segmento de estudio: analistas + lectura del juego).
 MESA_SCENE = "OBS FOX | Mesa de análisis"
@@ -128,11 +146,39 @@ def _overlay_source(name: str, page: str, query: str = "", version: str | None =
     }
 
 
+def _video_source(name: str, filename: str, looping: bool = True) -> dict[str, Any]:
+    """Media Source 1080p que reproduce un archivo local de ``scenes/media``.
+
+    Los clips ya duran 5 s y no tienen audio; con ``looping`` se repiten solos
+    hasta que el operador cambia de escena, sin depender de la red.
+    """
+    return {
+        "name": name,
+        "kind": "ffmpeg_source",
+        "settings": {
+            "is_local_file": True,
+            "local_file": str((MEDIA_DIR / filename).resolve()),
+            "looping": looping,
+            "restart_on_activate": True,
+            "close_when_inactive": False,
+            "clear_on_media_end": False,
+        },
+    }
+
+
 # El orden de "sources" es de arriba hacia abajo en la escena.
 BASE_SCENES: list[dict[str, Any]] = [
     {
+        "scene": CARGA_SCENE,
+        "sources": [_video_source(CARGA_SOURCE, "carga.mp4")],
+    },
+    {
         "scene": "OBS FOX | Previa",
         "sources": [_overlay_source("OBS FOX | Overlay Â· Previa", "previa.html")],
+    },
+    {
+        "scene": ANALYSIS_SCENE,
+        "sources": [_overlay_source(ANALYSIS_SOURCE, "analisis.html", version=ANALYSIS_OVERLAY_VERSION)],
     },
     {
         "scene": "OBS FOX | Gameplay",
@@ -154,14 +200,51 @@ BASE_SCENES: list[dict[str, Any]] = [
         "sources": [_overlay_source("OBS FOX | Overlay Â· Pausa", "pausa.html")],
     },
     {
-        "scene": "OBS FOX | Cierre",
-        "sources": [_overlay_source("OBS FOX | Overlay Â· Cierre", "cierre.html")],
+        "scene": PROBLEMAS_SCENE,
+        "sources": [_video_source(PROBLEMAS_SOURCE, "problemas-tecnicos.mp4")],
     },
     {
-        "scene": ANALYSIS_SCENE,
-        "sources": [_overlay_source(ANALYSIS_SOURCE, "analisis.html")],
+        "scene": DESPEDIDA_SCENE,
+        "sources": [_video_source(DESPEDIDA_SOURCE, "despedida.mp4")],
     },
 ]
+
+# Paneles operativos de la Cabina servidos por URL propia (frontend SPA). Cada
+# panel se coloca como Browser Source independiente dentro de una escena de
+# control que nunca se manda a programa: el operador los maneja desde la ventana
+# «Interactuar» de OBS o abriendo cada URL en el navegador o una pantalla aparte.
+PANELES_SCENE = "OBS FOX | Paneles"
+# Escenas de control que nunca deben llegar a programa. El registro es explícito:
+# lo usan el backend (rechazo real) y la UI (las oculta de previa y atajos).
+INTERNAL_SCENES: tuple[str, ...] = (PANELES_SCENE,)
+INTERNAL_PREFIXES: tuple[str, ...] = ("OBS FOX | Panel",)
+
+
+def is_internal_scene(name: str) -> bool:
+    """True si la escena es infraestructura del panel, no contenido del show."""
+    return name in INTERNAL_SCENES or name.startswith(INTERNAL_PREFIXES)
+
+
+def _verificar_show_scene(name: str) -> None:
+    """Impide que una escena interna entre a previa o programa por error."""
+    if is_internal_scene(name):
+        raise ValueError(f"«{name}» es una escena interna del panel y no puede ir a programa.")
+
+# Base de las URLs de panel (dev: Vite 5173; producción: la API 8000).
+PANELES_BASE = os.environ.get("FOX_PANELS_URL", "http://127.0.0.1:5173").rstrip("/")
+# Catálogo único: lo consume el frontend y lo usa la provisión en OBS.
+PANELES: list[dict[str, Any]] = [
+    {"slug": "escenas", "titulo": "Escenas", "descripcion": "Rundown y selector de previa con atajos 1-9 y 0.", "width": 380, "height": 720},
+    {"slug": "eventos", "titulo": "Eventos / Kills", "descripcion": "Repeticiones, épica, filtros y vuelta al directo.", "width": 460, "height": 720},
+    {"slug": "camara", "titulo": "Cámara", "descripcion": "Jugador en cámara automático o manual.", "width": 380, "height": 480},
+    {"slug": "serie", "titulo": "Serie", "descripcion": "Marcador al mejor de N, ganador y reinicio.", "width": 560, "height": 340},
+    {"slug": "contexto", "titulo": "Control de escena", "descripcion": "Controles según la escena real (previa o programa).", "width": 560, "height": 780},
+    {"slug": "enfrentamiento", "titulo": "Enfrentamiento", "descripcion": "Equipos, serie y ronda del match actual.", "width": 680, "height": 210},
+    {"slug": "recuperacion", "titulo": "Directo / cámara", "descripcion": "Volver al directo y restaurar la cámara.", "width": 560, "height": 180},
+    {"slug": "gameplay", "titulo": "HUD del juego", "descripcion": "Interfaz de LoL y densidad de los paneles del HUD.", "width": 470, "height": 640},
+]
+PANELES_POR_SLUG = {panel["slug"]: panel for panel in PANELES}
+
 
 # Fuentes del diseÃ±o anterior (fondo + texto) que se retiran al regenerar el set.
 # Se incluyen las variantes con acentos mal codificados de versiones previas.
@@ -176,10 +259,16 @@ LEGACY_INPUTS: list[str] = [
     "OBS FOX | Marcador · Gameplay", "OBS FOX | Marcador Â· Gameplay",
     "OBS FOX | Rótulo · Gameplay", "OBS FOX | RÃ³tulo Â· Gameplay",
     "OBS FOX | Aviso · Gameplay", "OBS FOX | Aviso Â· Gameplay",
+    # Overlay del antiguo cierre HTML, reemplazado por la pantalla de video.
+    "OBS FOX | Overlay · Cierre", "OBS FOX | Overlay Â· Cierre",
 ]
 
 # Escenas creadas por versiones anteriores con el nombre mal codificado.
 _LEGACY_SCENES = {"OBS FOX | Mesa de anÃ¡lisis": MESA_SCENE}
+
+# Escenas retiradas del set. El cierre HTML se sustituyó por la escena de
+# video «Despedida»: al regenerar se borra la vieja si no está en uso.
+_OBSOLETE_SCENES = ["OBS FOX | Cierre"]
 
 
 class ObsNotConfigured(Exception):
@@ -189,6 +278,12 @@ class ObsNotConfigured(Exception):
 _client_lock = threading.RLock()
 _client: obs.ReqClient | None = None
 _client_key: tuple[str, int, str] | None = None
+# Si OBS está caído, cada lectura real cuesta segundos (conexión + reintento).
+# Durante esta ventana se devuelve el último estado desconectado sin volver a
+# bloquear el hilo: varios paneles pueden sondear sin encolarse.
+_estado_fallo_hasta = 0.0
+_estado_fallo: dict[str, Any] | None = None
+_ESTADO_REINTENTO = 8.0
 
 
 def _obs_target() -> tuple[str, int, str]:
@@ -239,7 +334,7 @@ def with_client(operation: Callable[[obs.ReqClient], T]) -> T:
 
 
 def connect_to_obs(password: str, persist: bool = True) -> bool:
-    global _runtime_password
+    global _runtime_password, _estado_fallo_hasta, _estado_fallo
     client = obs.ReqClient(
         host=os.environ.get("FOX_OBS_HOST", "127.0.0.1"),
         port=int(os.environ.get("FOX_OBS_PORT", "4455")),
@@ -254,6 +349,9 @@ def connect_to_obs(password: str, persist: bool = True) -> bool:
     # La prÃ³xima operaciÃ³n abrirÃ¡ sesiÃ³n con la contraseÃ±a nueva.
     with _client_lock:
         _drop_client()
+    # Una conexi?n nueva invalida el estado desconectado cacheado.
+    _estado_fallo_hasta = 0.0
+    _estado_fallo = None
     if persist:
         _persist_password(password)
         return True
@@ -269,15 +367,29 @@ def _resp_attr(resp: Any, *names: str, default: Any = "") -> Any:
     return default
 
 
+def _ahora() -> str:
+    """Marca temporal UTC de la última lectura, para que la UI pueda envejecer datos."""
+    return datetime.now(timezone.utc).isoformat()
+
+
 def get_state() -> dict[str, Any]:
+    """Lee el estado real de OBS. Es una consulta: no mueve escenas ni fuentes.
+
+    El reencuadre de cámaras es una escritura y vive en ``revisar_camaras``.
+    """
+    global _estado_fallo_hasta, _estado_fallo
+    if _estado_fallo is not None and time.monotonic() < _estado_fallo_hasta:
+        # Se conserva el `read_at` del último intento real: una respuesta
+        # cacheada no debe fingir una lectura nueva de OBS.
+        return {
+            **_estado_fallo,
+            "camera_review": dict(_revision_camaras),
+        }
+
     def read(client: obs.ReqClient) -> dict[str, Any]:
-        # Si la mesa está al aire, corrige cámaras que estrenaron señal.
-        try:
-            _revisar_camaras(client)
-        except Exception:
-            pass
         version = client.get_version().obs_version
         scene_data = client.get_scene_list()
+        nombres = [scene["sceneName"] for scene in scene_data.scenes]
         stream_data = client.get_stream_status()
         record_data = client.get_record_status()
         try:
@@ -303,7 +415,7 @@ def get_state() -> dict[str, Any]:
             "configured": True,
             "password_saved": has_saved_password(),
             "version": version,
-            "scenes": [scene["sceneName"] for scene in scene_data.scenes],
+            "scenes": nombres,
             "program_scene": scene_data.current_program_scene_name,
             "preview_scene": preview_scene or scene_data.current_program_scene_name,
             "studio_mode": studio_mode,
@@ -312,12 +424,23 @@ def get_state() -> dict[str, Any]:
             "draft_scene": DRAFT_SCENE,
             "draft_url": os.environ.get("FOX_DRAFT_URL", DEFAULT_DRAFT_URL),
             "base_scenes": [spec["scene"] for spec in BASE_SCENES],
+            "show_scenes": [spec["scene"] for spec in BASE_SCENES if spec["scene"] in nombres],
+            "internal_scenes": list(INTERNAL_SCENES),
+            "foreign_scenes": [
+                nombre for nombre in nombres
+                if nombre not in {spec["scene"] for spec in BASE_SCENES} and not is_internal_scene(nombre)
+            ],
+            "read_at": _ahora(),
+            "camera_review": dict(_revision_camaras),
         }
 
     try:
-        return with_client(read)
+        resultado = with_client(read)
+        _estado_fallo_hasta = 0.0
+        _estado_fallo = None
+        return resultado
     except Exception as exc:
-        return {
+        fallo = {
             "connected": False,
             "configured": not isinstance(exc, ObsNotConfigured),
             "password_saved": has_saved_password(),
@@ -331,10 +454,22 @@ def get_state() -> dict[str, Any]:
             "draft_scene": DRAFT_SCENE,
             "draft_url": os.environ.get("FOX_DRAFT_URL", DEFAULT_DRAFT_URL),
             "base_scenes": [spec["scene"] for spec in BASE_SCENES],
+            "show_scenes": [],
+            "internal_scenes": list(INTERNAL_SCENES),
+            "foreign_scenes": [],
+            "read_at": _ahora(),
+            "camera_review": dict(_revision_camaras),
         }
+        # No se cachea la falta de configuración: el operador puede guardar la
+        # contraseña y debe ver el cambio en la siguiente lectura.
+        if not isinstance(exc, ObsNotConfigured):
+            _estado_fallo = fallo
+            _estado_fallo_hasta = time.monotonic() + _ESTADO_REINTENTO
+        return fallo
 
 
 def activate_scene(name: str) -> None:
+    _verificar_show_scene(name)
     with_client(lambda client: client.set_current_program_scene(name))
 
 
@@ -358,6 +493,7 @@ def transicionar_a(name: str) -> None:
     que se vea la transición hay que poner la escena en previa y disparar la
     transición de estudio. Sin modo estudio, fijar el programa ya la aplica.
     """
+    _verificar_show_scene(name)
     with_client(lambda client: _ir(client, name))
 
 
@@ -367,6 +503,8 @@ def switch_to_scene(name: str) -> None:
     Fuerza temporalmente la transición de corte de OBS, cambia la escena y
     restaura la transición original. Es el «Corte» instantáneo del panel.
     """
+    _verificar_show_scene(name)
+
     def op(client: obs.ReqClient) -> None:
         original = str(
             _resp_attr(client.get_current_scene_transition(), "transition_name", "transitionName", default="") or ""
@@ -408,6 +546,8 @@ def switch_to_scene(name: str) -> None:
 
 
 def set_preview_scene(name: str) -> None:
+    _verificar_show_scene(name)
+
     def op(client: obs.ReqClient) -> None:
         try:
             studio = bool(_resp_attr(client.get_studio_mode_enabled(), "studio_mode_enabled", "studioModeEnabled", default=False))
@@ -430,13 +570,7 @@ def trigger_transition() -> None:
             studio = bool(_resp_attr(client.get_studio_mode_enabled(), "studio_mode_enabled", "studioModeEnabled", default=False))
         except Exception:
             studio = False
-        if studio:
-            try:
-                client.trigger_studio_mode_transition()
-                return
-            except Exception:
-                pass
-        # Sin modo estudio (o si fallÃ³ el trigger): corte directo a la previa.
+        program = str(client.get_scene_list().current_program_scene_name or "")
         try:
             preview = str(
                 _resp_attr(
@@ -448,8 +582,21 @@ def trigger_transition() -> None:
             )
         except Exception:
             preview = ""
-        if preview:
-            client.set_current_program_scene(preview)
+        # Precondiciones de realización: sin previa no hay nada que tomar y no
+        # se "toma" la escena que ya está en programa.
+        _verificar_show_scene(preview)
+        if not preview:
+            raise ValueError("No hay ninguna escena en previa que tomar.")
+        if preview == program:
+            raise ValueError("La previa y el programa son la misma escena; prepara otra antes de transicionar.")
+        if studio:
+            try:
+                client.trigger_studio_mode_transition()
+                return
+            except Exception:
+                pass
+        # Sin modo estudio (o si falló el trigger): corte directo a la previa.
+        client.set_current_program_scene(preview)
 
     with_client(op)
 
@@ -748,6 +895,146 @@ def provision_draft_scene() -> dict[str, str]:
     return {"scene": DRAFT_SCENE, "source": DRAFT_SOURCE, "url": url}
 
 
+def _panel_source(panel: dict[str, Any]) -> str:
+    return f"OBS FOX | Panel · {panel['titulo']}"
+
+
+def _panel_url(slug: str, base: str | None = None) -> str:
+    raiz = (base or PANELES_BASE).rstrip("/")
+    return f"{raiz}/paneles/{slug}"
+
+
+def _panel_desde_url(slug: str, url: str | None) -> str:
+    """Normaliza y valida la URL del panel: debe apuntar a ``/paneles/<slug>``."""
+    if not url:
+        return _panel_url(slug)
+    destino = str(url).strip()
+    ruta = urlparse(destino).path.rstrip("/")
+    if not ruta.endswith(f"/paneles/{slug}"):
+        raise ValueError(f"La URL del panel debe apuntar a /paneles/{slug}.")
+    return destino
+
+
+def _acomodar_paneles(client: obs.ReqClient) -> None:
+    """Acomoda las fuentes de panel en rejilla dentro de la escena de control.
+
+    Es solo cosmético: si OBS falla al mover una fuente, la provisión no se cae.
+    """
+    try:
+        items = {str(i["sourceName"]): i for i in client.get_scene_item_list(PANELES_SCENE).scene_items}
+    except Exception:
+        return
+    margen = 12
+    limite = 1920
+    x = 0
+    y = 0
+    alto_fila = 0
+    for panel in PANELES:
+        item = items.get(_panel_source(panel))
+        if item is None:
+            continue
+        ancho = int(panel["width"])
+        alto = int(panel["height"])
+        if x > 0 and x + ancho > limite:
+            x = 0
+            y += alto_fila + margen
+            alto_fila = 0
+        try:
+            client.set_scene_item_transform(PANELES_SCENE, int(item["sceneItemId"]), {
+                "positionX": float(x),
+                "positionY": float(y),
+                "scaleX": 1.0,
+                "scaleY": 1.0,
+                "alignment": 5,
+            })
+        except Exception:
+            pass
+        x += ancho + margen
+        alto_fila = max(alto_fila, alto)
+
+
+def provision_panel(slug: str, url: str | None = None) -> dict[str, Any]:
+    """Crea o actualiza el Browser Source de un panel en la escena de control.
+
+    Es idempotente y nunca toca la escena en programa o previa: solo crea y
+    ordena ``OBS FOX | Paneles``.
+    """
+    panel = PANELES_POR_SLUG.get(slug)
+    if not panel:
+        raise ValueError(f"Panel desconocido: {slug}")
+    destino = _panel_desde_url(slug, url)
+    fuente = _panel_source(panel)
+
+    def op(client: obs.ReqClient) -> None:
+        _ensure_scene(client, PANELES_SCENE)
+        _ensure_input(
+            client,
+            PANELES_SCENE,
+            fuente,
+            "browser_source",
+            {
+                "url": destino,
+                "width": int(panel["width"]),
+                "height": int(panel["height"]),
+                # Los paneles son estáticos y no tienen animaciones que conservar:
+                # apagar la fuente cuando no está visible libera su renderer CEF
+                # (lo que más RAM consume al tener varios paneles) y el FPS bajo
+                # recorta el trabajo de repintado. Se recargan al volver a la escena.
+                "shutdown": True,
+                "restart_when_active": False,
+                "fps": 10,
+                "fps_custom": True,
+                "reroute_audio": False,
+            },
+            sync_settings=True,
+        )
+        _acomodar_paneles(client)
+
+    with_client(op)
+    return {"scene": PANELES_SCENE, "source": fuente, "slug": slug, "url": destino}
+
+
+def provision_paneles(url_base: str | None = None) -> dict[str, Any]:
+    """Crea o actualiza todas las fuentes de panel de una sola vez."""
+    creadas: list[dict[str, Any]] = []
+    for panel in PANELES:
+        creadas.append(provision_panel(panel["slug"], _panel_url(panel["slug"], url_base)))
+    return {"scene": PANELES_SCENE, "paneles": creadas}
+
+
+def estado_paneles() -> dict[str, Any]:
+    """Catálogo de paneles y si cada fuente ya existe en OBS (solo lectura)."""
+    existentes: set[str] = set()
+    escena_existe = False
+    conectado = False
+    try:
+        def read(client: obs.ReqClient) -> tuple[set[str], bool]:
+            escenas = {item["sceneName"] for item in client.get_scene_list().scenes}
+            if PANELES_SCENE not in escenas:
+                return set(), False
+            nombres = {str(item["sourceName"]) for item in client.get_scene_item_list(PANELES_SCENE).scene_items}
+            return nombres, True
+
+        existentes, escena_existe = with_client(read)
+        conectado = True
+    except Exception:
+        conectado = False
+    return {
+        "conectado": conectado,
+        "escena": PANELES_SCENE,
+        "escena_existe": escena_existe,
+        "paneles": [
+            {
+                **panel,
+                "url": _panel_url(panel["slug"]),
+                "source": _panel_source(panel),
+                "existe": _panel_source(panel) in existentes,
+            }
+            for panel in PANELES
+        ],
+    }
+
+
 def _kind_creacion(client: obs.ReqClient, base: str) -> str:
     """Nombre versionado que OBS espera al crear una fuente (p. ej. color_source_v3)."""
     try:
@@ -847,6 +1134,14 @@ def crear_camara(nombre: str = "") -> dict[str, Any]:
 # Tamaño real de cada cámara en el último ajuste, para reencuadrar solo si cambia.
 _camaras_medidas: dict[tuple[str, str], tuple[int, int]] = {}
 _ultima_revision_camaras = 0.0
+# Último reencuadre explícito. Se publica en /api/obs/state para que el panel
+# muestre cuándo se corrigió el encuadre y con qué resultado, sin ejecutarlo.
+_revision_camaras: dict[str, Any] = {
+    "at": None,
+    "ok": None,
+    "colocadas": 0,
+    "detail": "Sin revisión explícita de cámaras.",
+}
 
 
 def _colocar_camara(client: obs.ReqClient, scene: str, tile: dict[str, Any]) -> tuple[int, int]:
@@ -942,17 +1237,19 @@ def _aplicar_casters(client: obs.ReqClient) -> dict[str, Any]:
     return _acomodar_camaras(client, CASTERS_SCENE, bd_mesa.layout_casters(bd_mesa.leer()), FONDO_CASTERS)
 
 
-def _revisar_camaras(client: obs.ReqClient) -> None:
+def _revisar_camaras(client: obs.ReqClient, forzar: bool = False) -> dict[str, Any]:
     """Reencuadra cámaras cuyo tamaño real cambió (p. ej. al conectar el dispositivo).
 
+    Esto ESCRIBE en OBS (transformaciones de fuentes), así que nunca se ejecuta
+    al consultar estado. La única vía es ``revisar_camaras``, una acción
+    explícita, o un servicio automático que debe mostrar su estado en la UI.
     Solo actúa cuando alguna escena con cámaras está en programa o previa, que
-    es cuando OBS mantiene las fuentes activas y reporta sus dimensiones. Se
-    llama desde ``get_state`` (sondeo del panel) con un intervalo mínimo.
+    es cuando OBS mantiene las fuentes activas y reporta sus dimensiones.
     """
-    global _ultima_revision_camaras
+    global _ultima_revision_camaras, _revision_camaras
     ahora = time.time()
-    if ahora - _ultima_revision_camaras < 5.0:
-        return
+    if not forzar and ahora - _ultima_revision_camaras < 5.0:
+        return {**_revision_camaras, "reutilizada": True}
     _ultima_revision_camaras = ahora
     config = bd_mesa.leer()
     pendientes = [
@@ -965,28 +1262,131 @@ def _revisar_camaras(client: obs.ReqClient) -> None:
         visible.add(str(_resp_attr(client.get_current_preview_scene(), "current_preview_scene_name", "currentPreviewSceneName", default="")))
     except Exception:
         pass
+    colocadas = 0
+    avisos: list[str] = []
     for scene, layout in pendientes:
         tiles = [t for t in layout["tiles"] if t.get("camara")]
         if not tiles or scene not in visible:
+            avisos.append(f"{scene}: no está en programa ni previa.")
             continue
         items = {str(i["sourceName"]): i for i in client.get_scene_item_list(scene).scene_items}
         for tile in tiles:
             camara = str(tile["camara"])
             item = items.get(camara)
             if item is None:
+                avisos.append(f"{scene} · {camara}: sin fuente en la escena.")
                 continue
             transform = _resp_attr(
                 client.get_scene_item_transform(scene, int(item["sceneItemId"])),
                 "scene_item_transform", "sceneItemTransform", default={},
             ) or {}
             medida = (int(transform.get("sourceWidth") or 0), int(transform.get("sourceHeight") or 0))
-            if medida[0] <= 0 or medida[1] <= 0 or _camaras_medidas.get((scene, camara)) == medida:
+            if medida[0] <= 0 or medida[1] <= 0:
+                avisos.append(f"{scene} · {camara}: sin señal todavía.")
+                continue
+            if _camaras_medidas.get((scene, camara)) == medida:
                 continue
             try:
                 _colocar_camara(client, scene, tile)
                 _camaras_medidas[(scene, camara)] = medida
-            except Exception:
-                pass
+                colocadas += 1
+            except Exception as exc:
+                avisos.append(f"{scene} · {camara}: {exc}")
+    _revision_camaras = {
+        "at": _ahora(),
+        "ok": True,
+        "colocadas": colocadas,
+        "detail": (
+            f"{colocadas} cámara(s) reencuadrada(s)." if colocadas
+            else "Sin cambios de encuadre."
+        ),
+    }
+    return {**_revision_camaras, "avisos": avisos}
+
+
+def revisar_camaras() -> dict[str, Any]:
+    """Acción explícita: reencuadra las cámaras de mesa y casters ahora.
+
+    Sustituye al antiguo efecto secundario de ``get_state``. El resultado se
+    publica en ``/api/obs/state`` (``camera_review``) y en la respuesta.
+    """
+    return with_client(lambda client: _revisar_camaras(client, forzar=True))
+
+
+def _dato(respuesta: Any, *nombres: str) -> Any:
+    """Lee un campo de una respuesta OBS sin inventar un valor por defecto."""
+    return _resp_attr(respuesta, *nombres, default=None)
+
+
+def salud() -> dict[str, Any]:
+    """Salud técnica de OBS, solo lectura.
+
+    Los campos que OBS no exponga se devuelven como ``None`` para que la UI
+    muestre «No disponible» en vez de un cero ficticio.
+    """
+
+    def read(client: obs.ReqClient) -> dict[str, Any]:
+        stats = None
+        try:
+            stats = client.get_stats()
+        except Exception:
+            stats = None
+        stream = None
+        try:
+            s = client.get_stream_status()
+            stream = {
+                "activo": _dato(s, "output_active", "outputActive"),
+                "reconectando": _dato(s, "output_reconnecting", "outputReconnecting"),
+                "tiempo": _dato(s, "output_timecode", "outputTimecode"),
+                "duracion_ms": _dato(s, "output_duration", "outputDuration"),
+                "bytes": _dato(s, "output_bytes", "outputBytes"),
+                "frames_saltados": _dato(s, "output_skipped_frames", "outputSkippedFrames"),
+                "frames_totales": _dato(s, "output_total_frames", "outputTotalFrames"),
+            }
+        except Exception:
+            stream = None
+        record = None
+        try:
+            r = client.get_record_status()
+            record = {
+                "activo": _dato(r, "output_active", "outputActive"),
+                "tiempo": _dato(r, "output_timecode", "outputTimecode"),
+                "duracion_ms": _dato(r, "output_duration", "outputDuration"),
+                "bytes": _dato(r, "output_bytes", "outputBytes"),
+            }
+        except Exception:
+            record = None
+        salud_stats = None
+        if stats is not None:
+            salud_stats = {
+                "cpu_pct": _dato(stats, "cpu_usage", "cpuUsage"),
+                "memoria_mb": _dato(stats, "memory_usage", "memoryUsage"),
+                "fps": _dato(stats, "active_fps", "activeFps"),
+                "frames_saltados_render": _dato(stats, "render_skipped_frames", "renderSkippedFrames"),
+                "frames_totales_render": _dato(stats, "render_total_frames", "renderTotalFrames"),
+                "frames_saltados_salida": _dato(stats, "output_skipped_frames", "outputSkippedFrames"),
+                "frames_totales_salida": _dato(stats, "output_total_frames", "outputTotalFrames"),
+            }
+        return {
+            "connected": True,
+            "version": client.get_version().obs_version,
+            "read_at": _ahora(),
+            "stream": stream,
+            "record": record,
+            "stats": salud_stats,
+        }
+
+    try:
+        return with_client(read)
+    except Exception:
+        return {
+            "connected": False,
+            "version": "",
+            "read_at": _ahora(),
+            "stream": None,
+            "record": None,
+            "stats": None,
+        }
 
 
 def provision_mesa_scene() -> dict[str, Any]:
@@ -1054,7 +1454,9 @@ def fijar_vista_analisis(vista: str = "TOP", auto: bool = False, seg: int = 20, 
     partes = [f"auto=1&seg={max(5, min(180, int(seg)))}" if auto else f"solo={limpia}"]
     if str(tema or "").strip().lower() in ("claro", "light"):
         partes.append("tema=claro")
-    fuente = _overlay_source(ANALYSIS_SOURCE, "analisis.html", query="&".join(partes))
+    fuente = _overlay_source(
+        ANALYSIS_SOURCE, "analisis.html", query="&".join(partes), version=ANALYSIS_OVERLAY_VERSION
+    )
 
     def op(client: obs.ReqClient) -> None:
         _ensure_scene(client, ANALYSIS_SCENE)
@@ -1121,12 +1523,46 @@ def _rename_legacy_scenes(client: obs.ReqClient) -> None:
             pass
 
 
+def _remove_obsolete_scenes(client: obs.ReqClient) -> None:
+    """Retira del set las escenas que ya no existen en el diseño actual.
+
+    Nunca toca la escena que está al aire o en previa: el operador manda.
+    """
+    try:
+        listado = client.get_scene_list()
+        existentes = {item["sceneName"] for item in listado.scenes}
+        en_uso = {listado.current_program_scene_name}
+        try:
+            en_uso.add(
+                str(
+                    _resp_attr(
+                        client.get_current_preview_scene(),
+                        "current_preview_scene_name",
+                        "currentPreviewSceneName",
+                        default="",
+                    )
+                )
+            )
+        except Exception:
+            pass
+    except Exception:
+        return
+    for viejo in _OBSOLETE_SCENES:
+        if viejo not in existentes or viejo in en_uso:
+            continue
+        try:
+            client.remove_scene(viejo)
+        except Exception:
+            pass
+
+
 def provision_base_scenes() -> dict[str, Any]:
     warnings: list[str] = []
 
     def provision(client: obs.ReqClient) -> None:
         _remove_legacy_inputs(client)
         _rename_legacy_scenes(client)
+        _remove_obsolete_scenes(client)
         for spec in BASE_SCENES:
             try:
                 _ensure_scene(client, spec["scene"])
@@ -1134,9 +1570,9 @@ def provision_base_scenes() -> dict[str, Any]:
                 warnings.append(f"{spec['scene']}: no se pudo crear la escena ({type(exc).__name__}: {exc})")
                 continue
             for source in spec["sources"]:
-                # Los overlays se re-sincronizan en cada ejecuciÃ³n (URL y ajustes
-                # al dÃ­a); la captura de juego se respeta si ya existe.
-                want_sync = source["kind"] == "browser_source"
+                # Los overlays y los videos se re-sincronizan en cada ejecuciÃ³n
+                # (URL, ruta y ajustes al dÃ­a); la captura de juego se respeta.
+                want_sync = source["kind"] in ("browser_source", "ffmpeg_source")
                 try:
                     _ensure_input(
                         client,

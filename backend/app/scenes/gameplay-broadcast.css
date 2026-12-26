@@ -268,17 +268,10 @@ html[data-panel="detalle"] .panel--rojo .jugador { margin-left: auto; }
 .alerta__icono { width: 49px; height: 49px; border-radius: 5px; }
 .alerta__texto b { font-size: 26px; }
 .alerta__texto span { font-size: 11px; letter-spacing: .1em; }
-.sin-datos { top: 126px; font-size: 12px; letter-spacing: .08em; }
 body[data-datos="no"] .equipo__kills,
 body[data-datos="no"] .objetivos,
 body[data-datos="no"] .objetivo-timer { opacity: .42; }
 body[data-datos="no"] .estadisticas { visibility: hidden; }
-body[data-senal="retrasada"] .sin-datos {
-  display: flex;
-  color: #f5d6b0;
-  border-color: rgba(255, 174, 95, .52);
-}
-body[data-senal="retrasada"] .sin-datos i { background: #ffae5f; }
 
 /* The game's lower-left spectator widget sits behind this opaque broadcast
    bay. Keep the bay in place while sponsor and match context crossfade. */

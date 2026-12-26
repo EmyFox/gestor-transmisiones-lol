@@ -24,10 +24,11 @@ DDRAGON_CHAMPIONS = "https://ddragon.leagueoflegends.com/cdn/{version}/data/en_U
 # La Grieta: primeros spawns y reapariciones estándar (segundos).
 DRAGON_FIRST = 5 * 60
 DRAGON_RESPAWN = 5 * 60
+ELDER_RESPAWN = 6 * 60
 BARON_FIRST = 20 * 60
 BARON_RESPAWN = 6 * 60
 
-_CACHE_TTL = 0.6
+_CACHE_TTL = 0.25
 _DDRAGON_TTL = 6 * 60 * 60
 
 _lock = threading.Lock()
@@ -155,11 +156,20 @@ def _normalize_player(player: dict[str, Any], valores: dict[str, int] | None = N
                 "value": int((valores or {}).get(str(item_id), 0)) * cantidad,
             }
         )
+    # Optional telemetry: preserve missing values rather than inventing full bars.
+    stats = player.get("championStats") or {}
+    def number(key: str) -> float | None:
+        value = stats.get(key)
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
     return {
+        "health": number("currentHealth"), "maxHealth": number("maxHealth"),
+        "resource": number("resourceValue"), "maxResource": number("resourceMax"),
+        "resourceType": stats.get("resourceType") or "",
         "champion": player.get("championName") or "",
         "championKey": _champion_key(player),
         "name": player.get("riotIdGameName") or player.get("summonerName") or "",
         "tag": player.get("riotIdTagLine") or "",
+        "cameraAliases": [str(player[k]) for k in ("summonerName", "riotId") if player.get(k)],
         "level": int(player.get("level") or 1),
         "position": player.get("position") or "",
         "kills": int(scores.get("kills") or 0),
@@ -197,7 +207,7 @@ def _objetivos(eventos: list[dict[str, Any]], equipo_de: dict[str, str]) -> dict
     ultimo_dragon: float | None = None
     ultimo_baron: float | None = None
 
-    for evento in eventos:
+    for evento in sorted(eventos, key=lambda e: float(e.get("EventTime") or 0)):
         nombre = str(evento.get("EventName") or "")
         if nombre not in ("DragonKill", "EpicMonsterKill", "BaronKill", "HeraldKill", "HordeKill",
                           "TurretKilled", "InhibKilled", "TurretPlateDestroyed"):
@@ -239,9 +249,10 @@ def _objetivos(eventos: list[dict[str, Any]], equipo_de: dict[str, str]) -> dict
                 objetivo[destino]["plates"] += 1
 
     # Próximas apariciones (segundos de partida absolutos).
-    dragon_next = (ultimo_dragon + DRAGON_RESPAWN) if ultimo_dragon is not None else DRAGON_FIRST
+    elder = any(sum(d != "Elder" for d in objetivo[side]["dragons"]) >= 4 for side in ("blue", "red")) or any(str(e.get("DragonType") or "").lower() == "elder" for e in eventos)
+    dragon_next = (ultimo_dragon + (ELDER_RESPAWN if elder else DRAGON_RESPAWN)) if ultimo_dragon is not None else DRAGON_FIRST
     baron_next = (ultimo_baron + BARON_RESPAWN) if ultimo_baron is not None else BARON_FIRST
-    objetivo["timers"] = {"dragon": round(dragon_next, 1), "baron": round(baron_next, 1)}
+    objetivo["timers"] = {"dragon": round(dragon_next, 1), "baron": round(baron_next, 1), "dragonType": "Elder" if elder else "Dragon"}
     return objetivo
 
 
@@ -507,6 +518,15 @@ def live_game(forzar: bool = False) -> dict[str, Any]:
             if clave:
                 equipo_de[str(clave).lower()] = lado
                 indice[str(clave).lower()] = jugador
+
+    # allPlayers may omit stats; only attach activePlayer telemetry to its exact identity.
+    active_player = crudo.get("activePlayer") or {}
+    active_name = active_player.get("riotIdGameName") or active_player.get("summonerName") or ""
+    target = indice.get(str(active_name).lower())
+    if target is not None and active_player.get("championStats"):
+        telemetry = _normalize_player(active_player)
+        for key in ("health", "maxHealth", "resource", "maxResource", "resourceType"):
+            target[key] = telemetry[key]
 
     datos_juego = crudo.get("gameData") or {}
     eventos_crudos = (crudo.get("events") or {}).get("Events") or []

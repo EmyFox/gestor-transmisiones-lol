@@ -43,6 +43,9 @@ _firma: str = ""
 _cache_jugadores: dict[str, dict[str, Any]] = {}
 _pesos: dict[str, float] = dict(PESOS_POR_DEFECTO)
 _draft: dict[str, Any] = {"snapshot": None, "at": 0.0, "conectado": False}
+# Diapositiva/tema que muestra el overlay. El panel lo fija aquí y la escena
+# lo sigue en vivo (por la API), sin recargar el Browser Source de OBS.
+_foco: dict[str, Any] = {"vista": "TOP", "auto": False, "seg": 20, "tema": "oscuro", "token": 0}
 _iniciado = False
 
 
@@ -129,6 +132,8 @@ def iniciar() -> None:
                     _pesos[clave] = max(0.0, min(1.0, float(valor)))
                 except Exception:  # noqa: BLE001
                     pass
+    if isinstance(archivo.get("foco"), dict):
+        _foco.update(_normaliza_foco(archivo["foco"]))
     threading.Thread(target=_hilo_draft, name="fox-analisis-draft", daemon=True).start()
 
 
@@ -238,16 +243,30 @@ def _picks() -> dict[str, Any]:
 
 # ── Estadísticas de Riot (con caché) ────────────────────────────────────────
 
-def _cuenta_de(nick: str, cuenta: str) -> str:
+def _directorio() -> dict[str, dict[str, Any]]:
+    """Índice por nick y alias de la ficha del directorio (nombre, país, foto)."""
+    indice: dict[str, dict[str, Any]] = {}
+    for jugador in bd_jugadores.listar():
+        for clave in (jugador.get("nick"), jugador.get("alias")):
+            limpia = str(clave or "").strip().lower()
+            if limpia:
+                indice.setdefault(limpia, jugador)
+    return indice
+
+
+def _cuenta_de(nick: str, cuenta: str, indice: dict[str, dict[str, Any]] | None = None) -> str:
     if cuenta:
         return cuenta
     clave = str(nick or "").strip().lower()
     if not clave:
         return ""
-    for jugador in bd_jugadores.listar():
-        if str(jugador.get("nick") or "").lower() == clave:
-            return str(jugador.get("cuenta") or "")
-        completa = str(jugador.get("cuenta") or "")
+    if indice is None:
+        indice = _directorio()
+    directa = str((indice.get(clave) or {}).get("cuenta") or "")
+    if directa:
+        return directa
+    for ficha in indice.values():
+        completa = str(ficha.get("cuenta") or "")
         if completa and completa.split("#")[0].lower() == clave:
             return completa
     return ""
@@ -367,11 +386,23 @@ def _equipos_hud() -> dict[str, Any]:
         return {}
 
 
-def _vista_jugador(pick: dict[str, Any], stats: dict[str, Any], compuesto: float | None) -> dict[str, Any]:
+def _vista_jugador(
+    pick: dict[str, Any],
+    stats: dict[str, Any],
+    compuesto: float | None,
+    ficha: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     campeon = pick.get("champion") or {}
     forma_eje = _forma_norm(stats.get("forma"))
+    ficha = ficha or {}
     return {
         "nick": pick.get("nick") or "",
+        # Datos del directorio de Jugadores (opcionales): nombre real, país y
+        # foto. La escena los usa si existen y si no cae al icono de Riot.
+        "nombre": str(ficha.get("nombre") or ""),
+        "alias": str(ficha.get("alias") or ""),
+        "pais": str(ficha.get("pais") or ""),
+        "fotoJugador": str(ficha.get("foto") or ""),
         "cuenta": stats.get("cuenta") or pick.get("cuenta") or "",
         "tieneCuenta": bool(stats.get("ok")),
         "motivo": stats.get("motivo") or "",
@@ -399,6 +430,9 @@ def _vista_jugador(pick: dict[str, Any], stats: dict[str, Any], compuesto: float
 
 def _calcular(picks: dict[str, Any]) -> dict[str, Any]:
     hud = _equipos_hud()
+    # El directorio se indexa una sola vez por cálculo: cuenta de Riot, nombre
+    # real, país y foto de cada jugador sin recorrer la base por jugador.
+    directorio = _directorio()
     champs_picks = sum(1 for lado in ("azul", "rojo") for p in picks[lado] if (p or {}).get("champion"))
     hechos = 0
     carriles: list[dict[str, Any]] = []
@@ -409,10 +443,15 @@ def _calcular(picks: dict[str, Any]) -> dict[str, Any]:
         for lado in ("azul", "rojo"):
             pick = picks[lado][indice] or {}
             campeon = pick.get("champion") or {}
-            cuenta = _cuenta_de(pick.get("nick") or "", pick.get("cuenta") or "")
+            cuenta = _cuenta_de(pick.get("nick") or "", pick.get("cuenta") or "", directorio)
             stats = _stats(cuenta, campeon.get("id")) if campeon else {"ok": False, "motivo": "sin campeón"}
             compuesto = _compuesto(stats)
-            lados[lado] = _vista_jugador(pick, stats, compuesto)
+            lados[lado] = _vista_jugador(
+                pick,
+                stats,
+                compuesto,
+                directorio.get(str(pick.get("nick") or "").strip().lower()),
+            )
             if compuesto is not None:
                 totales[lado] += compuesto
             if campeon:
@@ -542,13 +581,23 @@ def leer() -> dict[str, Any]:
         resultado = _resultado
         ocupado = _estado["ocupado"]
         viejo = time.time() - float(_estado["actualizado"] or 0) > CACHE_TTL
-    if resultado is None or viejo:
+        firma = _firma
+    cambio = False
+    if not ocupado:
+        try:
+            # Los picks cambian sin avisar (la partida arranca y la Live Client
+            # API empieza a responder): si la firma no coincide con la última
+            # calculada, se refresca al instante en vez de esperar al TTL.
+            cambio = _firma_de(_picks()) != firma
+        except Exception:  # noqa: BLE001 - nunca tumbar la lectura del tablero
+            cambio = False
+    if resultado is None or viejo or cambio:
         if not ocupado:
             refrescar()
         with _lock:
             resultado = _resultado
             ocupado = _estado["ocupado"]
-    return {"estado": estado(), "analisis": resultado, "ocupado": ocupado}
+    return {"estado": estado(), "analisis": resultado, "ocupado": ocupado, "foco": foco_actual()}
 
 
 def guardar_picks(datos: dict[str, Any]) -> dict[str, Any]:
@@ -584,6 +633,44 @@ def guardar_pesos(datos: dict[str, Any]) -> dict[str, Any]:
     _guardar_archivo(archivo)
     refrescar()
     return {"ok": True, "pesos": actuales}
+
+
+def _normaliza_foco(datos: dict[str, Any]) -> dict[str, Any]:
+    """Valida la diapositiva, el automático y el tema del tablero."""
+    vista = str(datos.get("vista") or "TOP").strip()
+    if vista.lower() == "general":
+        vista = "general"
+    else:
+        vista = vista.upper()
+        if vista not in ("TOP", "JUN", "MID", "BOT", "SUP"):
+            vista = "TOP"
+    try:
+        seg = max(5, min(180, int(datos.get("seg") or 20)))
+    except Exception:  # noqa: BLE001
+        seg = 20
+    tema = "claro" if str(datos.get("tema") or "").strip().lower() in ("claro", "light") else "oscuro"
+    return {"vista": vista, "auto": bool(datos.get("auto")), "seg": seg, "tema": tema}
+
+
+def fijar_foco(vista: str = "TOP", auto: bool = False, seg: int = 20, tema: str = "oscuro") -> dict[str, Any]:
+    """Guarda la diapositiva/tema del análisis; el overlay lo sigue en vivo.
+
+    El ``token`` cambia en cada petición para que la escena aplique el cambio
+    aunque repita la misma vista (p. ej. volver a pulsar TOP).
+    """
+    with _lock:
+        _foco.update(_normaliza_foco({"vista": vista, "auto": auto, "seg": seg, "tema": tema}))
+        _foco["token"] = int(time.time() * 1000)
+        actual = dict(_foco)
+    archivo = _leer_archivo()
+    archivo["foco"] = actual
+    _guardar_archivo(archivo)
+    return actual
+
+
+def foco_actual() -> dict[str, Any]:
+    with _lock:
+        return dict(_foco)
 
 
 def opciones_manuales() -> dict[str, Any]:
@@ -630,7 +717,8 @@ def demo() -> dict[str, Any]:
             for i in range(5)
         ]
         return {
-            "nick": nick, "cuenta": f"{nick}#DEMO", "tieneCuenta": True, "motivo": "",
+            "nick": nick, "nombre": f"{nick} Demo", "alias": nick, "pais": "MX", "fotoJugador": "",
+            "cuenta": f"{nick}#DEMO", "tieneCuenta": True, "motivo": "",
             "foto": "", "nivel": 240, "rango": rango,
             "rangoDatos": {"tier": rango.split()[0].upper() if rango else "", "rank": "I", "lp": 40, "wins": 60, "losses": 55},
             "maestria": {"nivel": 9, "puntos": maestria, "ultima": int(time.time() * 1000) - 3 * 86400000}, "maestriaTotal": 520000,

@@ -5,6 +5,22 @@ from app import replay
 
 
 class ReplayFocusTest(unittest.TestCase):
+    def test_rejects_post_echo_then_accepts_canonical_champion_selection(self):
+        state = {'selectionName': '', 'cameraAttached': True}
+        posted = []
+        def request(path, data=None, timeout=3):
+            if data:
+                posted.append(data['selectionName'])
+                state['selectionName'] = data['selectionName']
+            return dict(state)
+        def tick(seconds):
+            if seconds == 1.1:
+                state['selectionName'] = 'Ana' if posted[-1] == 'Diana' else ''
+        with (patch.object(replay, '_peticion', side_effect=request),
+              patch.object(replay.time, 'sleep', side_effect=tick)):
+            self.assertEqual(replay._fijar_asesino(('Ana', 'Diana')), 'Ana')
+        self.assertEqual(posted, ['Ana', 'Diana'])
+
     def test_usa_campeon_si_el_nombre_del_jugador_no_fija_la_camara(self):
         estado = {"selectionName": "", "cameraAttached": False}
         pedidos = []

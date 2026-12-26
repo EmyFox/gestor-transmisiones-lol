@@ -48,6 +48,7 @@ const putPlaceholders = (team,  backendUrl) => {
       }
       pick.champion.loadingImg = makeUrlAbsolute(pick.champion.loadingImg, backendUrl);
       pick.champion.splashImg = makeUrlAbsolute(pick.champion.splashImg, backendUrl);
+      pick.champion.splashCenteredImg = makeUrlAbsolute(pick.champion.splashCenteredImg, backendUrl);
       pick.champion.squareImg = makeUrlAbsolute(pick.champion.squareImg, backendUrl);
     }
 
@@ -68,6 +69,8 @@ const putPlaceholders = (team,  backendUrl) => {
       }
 
       ban.champion.squareImg = makeUrlAbsolute(ban.champion.squareImg, backendUrl);
+      ban.champion.splashImg = makeUrlAbsolute(ban.champion.splashImg, backendUrl);
+      ban.champion.splashCenteredImg = makeUrlAbsolute(ban.champion.splashCenteredImg, backendUrl);
     }
   }
 };
