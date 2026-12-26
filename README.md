@@ -1,97 +1,205 @@
 # OBS FOX
 
-Panel local para operar transmisiones de torneos de League of Legends con OBS Studio como motor de video.
+**Panel local para operar transmisiones de torneos de League of Legends con OBS
+Studio como motor de video.** Backend FastAPI + panel React + overlays y
+escenas para Browser Source, con integración al cliente de LoL (Live Client
+API, Replay API) y a la WebSocket de OBS.
 
-## Lo que funciona ahora
+**Repositorio:** `EmyFox/sistema-fox-obs` · **Stack:** Python 3.12 + FastAPI + SQLite · React 19 + TypeScript + Vite · OBS WebSocket 5.x · **Licencia:** uso con permiso (ver [`LICENSE`](LICENSE))
 
-- Panel naranja y gris con navegación: **Cabina**, **Equipos**, **APIs**, **Pantallas**, **Torneo** y **Configuración** (set de escenas del evento).
-- Lectura de conexión, escenas, escena en programa, emisión y grabación desde OBS WebSocket 5.x.
-- Vista previa de programa por capturas de OBS, cambio de escena y controles de iniciar/detener emisión y grabación.
-- Cabina de operación a pantalla completa: multiview **PVW/PGM** con relación 16:9 exacta, barra de transición/corte, deck de escenas con atajos `1–9`, `Enter` y `C`, y panel de salida, set del evento, draft y checklist.
-- **Vista previa como video real (MJPEG)** en el multiview, con conmutador **Video/Imagen**. Una sola bomba de cuadros alimenta a todos los espectadores y se detiene sola cuando nadie mira, así OBS no gasta de más. Ajustable con `FOX_PREVIEW_FPS` (por defecto 6), `FOX_PREVIEW_WIDTH` (960) y `FOX_PREVIEW_QUALITY` (70).
-- Tema **oscuro y claro** conmutable desde la cabecera (se recuerda en el navegador).
-- Conexión a OBS desde el panel: la contraseña se guarda en `backend/.env` de este equipo y se reconecta sola tras reiniciar (botón Olvidar para borrarla).
-- Botón **Crear escena de draft**: crea en OBS `OBS FOX | Draft: Picks y Bans` con la fuente Browser Source `OBS FOX | RCVolus Pick/Ban` a 1920 × 1080. Es seguro repetir la operación: verifica la escena y la fuente existentes.
-- Botón **Crear escenas base** (sección **Configuración**): genera el set estándar de un evento esports como **overlays animados** (Browser Source 1080p a 60 fps, sin apagarse al salir de escena y refrescándose al entrar). La API los sirve en `/scenes/`. El sistema visual es **minimalista con blanco predominante y naranja Anáhuac** (`#ff6b1a`) —el HUD de gameplay usa cristal oscuro para leerse mejor sobre el mapa—, filetes y cinta naranja, movimiento medido (entradas, cuenta regresiva, barras y anillo de progreso):
-  - **Previa** — cuenta regresiva, reloj de producción y barra de avance; pasa a "EN VIVO" al llegar a cero.
-  - **Gameplay** — HUD estilo retransmisión 1:1 con datos reales de la partida, ahora en **cristal oscuro con acentos naranja** (opcional `?tema=claro` para el look blanco anterior). Barra superior: escudo, nombre, serie, kills y **pips de dragón con el icono real de cada elemento** más distintivo **ALMA**; cronómetro central con **oro por equipo y diferencia** (valor de objetos: la Live Client API no expone oro real) y módulos de dragón/barón con **anillo de progreso** y aviso a 60 s. Paneles laterales con cabecera de equipo, seis objetivos con icono en `?panel=detalle` (barón, heraldo, crías, torres, inhibidores y placas), **cuenta atrás de inhibidores caídos** y los 5 jugadores ordenados por rol con retrato, **hechizos de invocador**, nivel, KDA, CS, visión y seis objetos. Los iconos de monstruos y estructuras vienen de CommunityDragon y, si no hay internet, caen solos a los iconos vectoriales internos. Todo translúcido con desenfoque para no tapar el mapa: se ajusta con `?velo=0.6` (opacidad), `?blur=0` (sin desenfoque), `?escala=0.9` (tamaño del HUD) y `?oro=0` (oculta el oro).
-  - **Sistema de eventos esports**: un **killfeed** lateral con los **últimos 3 sucesos** (cada tarjeta se desvanece sola a los 10 segundos) y **alertas grandes** en el centro con cola y animaciones propias (barrido de brillo, entrada con rebote y salida). Cubre: eliminaciones, primera sangre, multikills (doble/triple/cuádruple/pentakill), aces, dragones por elemento, barón, heraldo, crías del vacío, torres, inhibidores, placas, primeras estructuras y fin de partida — con marca de **¡ROBADO!** en los objetivos robados.
-  - **Repetición instantánea con la Replay API** (la misma que usa [League Director](https://github.com/RiotGames/leaguedirector)): al detectar la **primera sangre**, el cliente de LoL rebobina 4 s, reproduce 6 s con **zoom óptico real** (campo de visión 40 → 26) y vuelve solo al directo. La transición es **minimalista**: solo el título «**REPETICIÓN**» y debajo la **tarjeta del evento** — asesino ✕ víctima con los **retratos de sus campeones** y los nombres de jugador (en objetivos, el icono real del monstruo o estructura y quién lo aseguró; la misma tarjeta aparece en la cortinilla y durante la jugada). Las animaciones son cortas (~0.3 s de entrada, ~0.4 s de salida). El salto se **carga en pausa detrás de la cortinilla** (con barra de progreso y el texto «Preparando jugada») y la jugada arranca un instante antes de que la cortinilla termine de levantarse; al volver, la cortinilla espera a que el cliente **termine de cargar el directo**, así nunca se ve el fotograma congelado ni en la entrada ni en la salida. Requiere el cliente en espectador/repetición con `EnableReplayApi=1` (que League Director ya usa). Se ajusta con `FOX_REPLAY_BEFORE`, `FOX_REPLAY_AFTER`, `FOX_REPLAY_ZOOM`, `FOX_REPLAY_CARGA` (espera de precarga, 2.2 s), `FOX_REPLAY_ADELANTO` (0.5 s de jugada ya en movimiento tras la cortinilla) y `FOX_REPLAY_SALIDA`; `?repeticion=0` en la URL del overlay lo desactiva y `?cortinilla=demo` reproduce el ciclo de la cortinilla con una jugada de ejemplo para ajustarla.
-  - **Repetición épica**: en **Cabina → Repeticiones**, el botón **Repetición épica · última jugada** (o el rayo ⚡ de cada jugada) lanza el modo cinematográfico: **cámara lenta a 0.5×** (`FOX_REPLAY_EPICA_VELOCIDAD`), **zoom continuo de 40 → 26** (`FOX_REPLAY_EPICA_ZOOM`) que se anima durante la jugada con un **empujón en el impacto**, y una ventana propia de `FOX_REPLAY_EPICA_ANTES` (5 s) + `FOX_REPLAY_EPICA_DESPUES` (2.5 s). El título «REPETICIÓN» lleva la etiqueta **ÉPICA** y el sello brilla en naranja; la tarjeta del cruce asesino ✕ víctima es la misma. Al terminar vuelve sola al directo igual que la repetición normal.
-  - **Animaciones por evento, nunca en bucle**: todas las tarjetas están quietas hasta que pasa algo. Al comprar, la tarjeta del jugador se cubre con un aviso naranja que muestra **la foto del objeto y su nombre**; al matar, destello; al morir, anillo de reaparición; al subir de nivel, rebote; y al cambiar el marcador, un destello puntual en la barra superior.
-  - **Mesa de análisis** — funcional desde el panel: en **Cabina → Mesa de análisis** se editan los analistas (1–6, con nombre, rol, máscara y foto subida o elegida del directorio de Jugadores), el tema del segmento y las barras de la **Lectura del juego**. Las barras salen solas de la **partida en vivo** (oro por valor de objetos, objetivos, visión y eliminaciones) y, si no hay partida, del **análisis pre game**; sin ninguno de los dos usa las barras manuales y, si tampoco hay, el bloque se oculta (nunca datos inventados). El pie muestra el enfrentamiento y la serie de `hud.json`. La escena se refresca sola cada 5 s, sin tocar OBS, y `mesa.html?demo=1` la enseña con datos de ejemplo. **Cámaras:** en la misma tarjeta se asigna a cada analista una fuente de cámara de OBS (el botón **Crear cámara** fabrica una `OBS FOX | Cámara N`; el dispositivo se elige en las propiedades de la fuente dentro de OBS). Varios analistas pueden compartir la misma cámara y salen juntos en un recuadro con sus nombres; el bloque de cámaras vive a la derecha de la escena y ocupa el **35 %** de la pantalla (ajustable de 25 a 45 %). Con **Aplicar cámaras en OBS** el backend coloca cada cámara en su recuadro (recorte centrado para llenar sin deformar) y el overlay dibuja el marco naranja, la etiqueta «En cámara» y el rótulo de nombres; la zona de cámaras queda transparente en el overlay para que se vea el video. Los analistas sin cámara conservan su tarjeta con foto. Con **un solo analista con cámara**, el recuadro se vuelve apaisado 16:9 y se centra en la zona (sin recortar la cámara a un panel vertical gigante); el fondo de la escena lo aporta una fuente blanca `OBS FOX | Fondo de mesa` para que los márgenes del overlay no se vean negros. Para revisar ese caso sin configurar nada: `mesa.html?demo=1&uno=1`.
-  - **Casters** — escena dedicada a los comentaristas a cámara: reutiliza los analistas y sus cámaras de la mesa y los reparte en celdas **16:9 a pantalla completa** (una por cámara; los que comparten salen juntos), con nombre y rol debajo, cabecera con el tema y la cinta inferior. Se crea con **Crear escenas** de la tarjeta o con **Crear escenas base**, se refresca sola cada 5 s y **Aplicar cámaras · mesa + casters** coloca las cámaras en ambas escenas. `casters.html?demo=1` (y `?demo=1&uno=1`) revisa el diseño sin partida.
-  - **Pausa** — anillo de progreso continuo y cuenta regresiva.
-  - **Cierre** — **GG WP** con serie final y redes.
-  - **Interfaz del juego automática** — al empezar la partida, OBS FOX apaga los widgets del cliente de LoL (marcador, marcos de jugadores, chat, anuncios…) y deja visibles el **minimapa con su marco**, el **cuadro de cámara** y los **controles de reproducción** (timeline); al terminar, restaura la interfaz tal como estaba. Se controla desde la tarjeta **HUD del juego** de la cabina (Ocultar / Mostrar todo) y `FOX_HUD_AUTO=0` desactiva el automático. Usa la Replay API, así que requiere el cliente en espectador/repetición.
-  - **Patrocinadores en el HUD** — módulo rectangular de fondo sólido en la esquina inferior izquierda (350 × 240) que tapa el marco de cámara del juego, con la marca del evento en el pie. Hasta 4 patrocinadores rotando cada 8 s; acepta **imágenes o videos** (png/jpg, mp4/webm) tanto por URL como **subiéndolos con el botón Examinar**. Alterna con un **cuadro de información en vivo**: estado de la **serie**, **jugador destacado** (KDA, CS y visión) y **próximo objetivo** (dragón/barón con cuenta atrás). Se edita en la sección **Equipos** o con `?patro=Nombre::logoUrl|...`; `?patro=0` los apaga, `?patroPausa=120` fija los segundos de info entre tandas y `?patroSec=12` cambia la rotación.
-  La operación es idempotente: al repetirla actualiza URL y ajustes de los overlays, reordena las capas y retira el diseño anterior; la captura de juego se respeta si ya existe.
-- Personaliza cada overlay con parámetros de URL, por ejemplo `previa.html?min=8`, `gameplay.html?azul=UAM&rojo=ITAM&bo3=2-1`, `pausa.html?min=10`, `cierre.html?serie=2-1`. El **HUD de gameplay** acepta además `velo` (opacidad del cristal, por defecto `0.91`), `blur` (desenfoque en px; `0` lo apaga), `escala` (tamaño del HUD, por defecto `1`), `tema=claro` (paleta blanca clásica), `oro=0` (oculta el marcador de oro), `logoAzul`/`logoRojo` (URL del escudo), `siglasAzul`/`siglasRojo` (escudo de texto si no hay logo) y `colorAzul`/`colorRojo` (color del equipo en spines, escudos y marcador). Nombres, siglas, logos, **color** y serie se editan en la sección **Equipos**; el **logo se puede subir con el botón Examinar…** (se guarda en `backend/app/scenes/logos/` y el overlay lo toma solo en unos segundos) o pegar una URL. La lista de patrocinadores también permite subir imagen o video con Examinar. Los parámetros de URL tienen prioridad sobre esa configuración. La **mesa de análisis se adapta sola al número de analistas**: `mesa.html?analistas=2` la parte en dos columnas con máscaras grandes, `?analistas=3` usa fila completa, y `?analistas=4..6` compacta máscaras y textos. Además acepta `nombres=A|B|C`, `roles=Caster|Coach|Invitado`, `fotos=<url>|<url>|<url>` y `mascara=circulo|hex|diamante|cuadro`; esos parámetros mandan sobre lo guardado en el panel y `?demo=1` reproduce la escena con datos de ejemplo. Ajusta la base con `FOX_SCENES_URL` si sirves los overlays desde otro host. Las constantes `OVERLAY_VERSION` y `GAMEPLAY_OVERLAY_VERSION` en `backend/app/obs.py` permiten refrescar las fuentes de OBS al cambiar cada diseño.
-- **Volver al HUD previo**: `backend/backups/gameplay-pre-broadcast-20260927.html` guarda la versión inmediatamente anterior. Repón ese HTML, incrementa `GAMEPLAY_OVERLAY_VERSION` en `backend/app/obs.py` y sincroniza la escena Gameplay. El respaldo histórico v1 sigue en `backend/backups/gameplay-v1.html`.
-- **Edición broadcast del Gameplay**: marcador superior unificado, roles y jugador en cámara más legibles, `Valor de objetos` etiquetado con precisión, panel compacto por defecto y `?panel=detalle` para los seis objetivos por equipo. La composición se ajusta a ventanas 16:9 menores; OBS mantiene su Browser Source a 1920 × 1080. Ensaya con `gameplay.html?api=/api/lol/demo&repeticion=0&alertas=0` o abre `docs/demo/hud-demo.html` para comparar fondos. La ruta `POST /api/obs/gameplay-scene` actualiza solo la fuente Gameplay en OBS.
-- **Presentación automática al comienzo**: hacia el segundo 9 de una partida de Grieta del Invocador, el backend presenta tomas elevadas calibradas de **las dos plataformas donde aparecen los jugadores** (azul y roja). Entre ambas, una **pantalla de apertura** a pantalla completa muestra la marca del evento, la partida en curso («Partida 2 de 5»), los dos equipos con escudo, nombre y los cinco jugadores por rol (apodo grande, nombre debajo y rol), el marcador de la serie junto al VS y el pie institucional; el fondo se tiñe con el **color de cada equipo** y lleva las siglas gigantes de fondo. Entra con animaciones escalonadas y dura ~2,2 s. Se ejecuta una vez por partida y vuelve a la cámara normal. Desde **Repeticiones → Presentación azul → rojo** puedes ensayarla a mitad de partida: rebobina el comienzo y vuelve al punto anterior. Para revisar el diseño sin partida, abre el overlay con **`?intro=demo`** (repite la pantalla sola). Requiere el cliente en espectador/repetición con reproducción activa y el overlay de Gameplay de OBS. `FOX_INTRO_AUTO=0` en `backend/.env` desactiva solo el disparo automático. Las coordenadas pueden ajustarse con `FOX_ORBITA_X_AZUL`, `FOX_ORBITA_Z_AZUL`, `FOX_ORBITA_X_ROJO` y `FOX_ORBITA_Z_ROJO`. Si un ensayo se interrumpe (o la API se reinicia a mitad) y la cámara queda suelta en modo libre, el botón **Restaurar cámara** (junto a Lanzar/Parar en Repeticiones, `POST /api/lol/camara/restaurar`) limpia las secuencias viejas y devuelve el directo.
-- **Plantilla en la presentación**: en la sección **Equipos** cada lado tiene cinco huecos por rol (TOP, JUN, MID, BOT, SUP) con **selector rápido desde el directorio de Jugadores**: buscas por nick, nombre o alias y el jugador se asigna al rol de un clic (con foto y nombre); «a mano» queda para nicks que aún no estén guardados y la ✕ lo quita del rol. La cortina de inicio muestra el nick en grande y el nombre debajo; si el nick no existe, se muestra solo el nombre, y si tampoco hay nombre, el hueco queda con el campeón en vivo. La etiqueta de cada toma (Lado azul / Lado rojo · En juego) lleva además una franja con los nicks del equipo. Todo viaja en `backend/data/hud.json` dentro de `azul.jugadores` / `rojo.jugadores`.
-- **Serie al mejor de N**: la tarjeta **Serie**, debajo de las escenas de la Cabina, controla las victorias de cada equipo (botones − / +), el tamaño de la serie (BO1/BO3/BO5/BO7) y el **ganador** (sin definir, azul o rojo). El HUD dibuja tantas casillas como partidas tenga la serie y marca al campeón; el overlay de **Cierre** muestra la serie y el ganador solos, leyendo `GET /api/hud`. Se guarda con `POST /api/hud/serie` (solo toca esos campos) y la cadena `serie` se mantiene sincronizada para compatibilidad.
-- **Directorio de jugadores con fotos**: la sección **Jugadores** guarda en SQLite (`backend/data/fox_obs.db`) por nick: nombre real, apodo o alias, **cuenta Riot (Nick#TAG)** y **foto**. La foto se sube desde el panel (PNG/JPG/WEBP/GIF hasta 6 MB, sin dependencias extra: viaja como data URL a `POST /api/jugadores/foto`) y se sirve en `/jugadores-fotos/...`; el resto del CRUD vive en `GET/PUT /api/jugadores` y `DELETE /api/jugadores/{id}`. En **Equipos**, el selector por rol toma los jugadores del directorio con un clic (con foto y nombre) y deja «a mano» para nicks sin registrar; en la presentación de inicio se usa la foto del directorio cuando existe.
-- **Clave de Riot y verificación con lupa**: en **APIs** se guarda la clave (de prueba `RGAPI-…` o de producción, se detecta sola) y la región (LA1 por defecto) en `backend/.env` con `PUT /api/riot/config` (nunca se muestra completa, solo los últimos 4); `POST /api/riot/probar` comprueba la credencial y `DELETE /api/riot/config` la olvida. Con ella, la **lupa** de cada ficha de Jugadores llama a `POST /api/riot/verificar` y muestra **nivel, icono de invocador y rango de solitario** vía Account-V1 + Summoner-V4 + League-V4, con un botón para usar el icono como foto. Las claves de desarrollo de Riot duran 24 h.
-- Layout europeo del proyecto [RCVolus/lol-pick-ban-ui](https://github.com/RCVolus/lol-pick-ban-ui) servido en `/draft/` por FastAPI y proxificado por Vite. Se incluyó el código del repositorio (commit `6ee10241fdea37c17d5d5ff38115c00689ce2fc7`, licencia MIT) bajo `integrations/lol-pick-ban-ui/`. Adaptamos la compilación de `node-sass` a `sass`, el título y logo a OBS FOX y dejamos nombres neutros y marcadores desactivados.
-- **Footer configurable en todas las escenas**: en **Configuración → Footer de las escenas** se escribe una frase por línea (redes, hashtag del torneo, patrocinador, stage, ticker corto…) y la cinta inferior de previa, pausa, mesa, cierre, gameplay y draft la repite en bucle. Si se deja vacío, cada escena conserva su texto propio.
-- **Entrenador por equipo**: en **Equipos** cada lado tiene nombre y **foto del entrenador** (se sube con Examinar). El draft lo muestra bajo el nombre del equipo con la etiqueta «DT», y viaja en `backend/data/hud.json` como `azul.entrenador` / `azul.entrenadorFoto`.
-- **Overlay de draft propio**: la pantalla de picks y banes se rediseñó con el mismo lenguaje visual de las demás escenas (papel blanco, naranja Anáhuac, filetes y cinta inferior), en una composición editorial a pantalla completa: cortinilla de presentación con los dos equipos y un **VS**, cabecera con la fase en curso y el **isotipo oficial de Anáhuac**, barra de avance del draft, cada equipo con escudo, nombre, color propio (azul vs rojo) y entrenador, picks con **icono de posición de League of Legends**, rol, jugador, campeón y hechizos, **retrato del jugador** tomado del directorio de Jugadores cuando existe (animado al entrar), banes tachados en naranja con onda de impacto, anillo de tiempo que avanza de forma continua y se aviva en los últimos segundos, y marcador de serie. El fondo repite la **leyenda Anáhuac** como marca de agua en movimiento y el **splash del campeón en turno** domina la pantalla como atmósfera del lado activo, con paneo lento y barrido de luz en cada cambio de fase. Toma escudos, nombres, colores y serie de la sección **Equipos** sola. `?demo=1` reproduce el **flujo completo de un draft real** (baneos, elecciones y cambios de fase con sus animaciones) para ensayar sin partida; `?paso=N` fija un momento concreto del guion (0–19) para revisar el diseño. También acepta `?evento=`, `?fondo=transparente` y `?idle=oculto`. Tras un cambio de diseño, sube `DRAFT_OVERLAY_VERSION` en `backend/app/obs.py` y vuelve a pulsar **Crear escena de draft**.
+> Proyecto no afiliado a Riot Games. League of Legends es marca de Riot Games.
+> Ver [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-La pantalla de draft lee la selección del **cliente local de League of Legends** a través del backend de RCVolus. No depende de la clave Riot Developer API. La clave de Riot se configura en la sección **APIs** del panel y **nunca se envía al navegador**: vive en `backend/.env` y solo el backend la usa para verificar cuentas.
+## Qué es
 
-El HUD de gameplay se alimenta de la **Live Client Data API** que el cliente de League of Legends expone en `https://127.0.0.1:2999`. OBS FOX la traduce a eventos con nombre propio en `GET /api/lol/live` (sin claves de por medio): eliminaciones con asesino, víctima y asistentes; multikills con su racha; aces; dragones con su elemento; barón, heraldo y crías; torres, inhibidores y placas; primeras estructuras; y fin de partida. Todo eso alimenta el killfeed y las alertas del HUD. Hay datos de ejemplo en `GET /api/lol/demo` para ensayar sin partida: añade `&api=/api/lol/demo` a la URL del overlay, y `&alertas=6` para reproducir las últimas alertas al abrir. Funciona con el juego en curso en el mismo equipo; si no hay partida, el HUD cae solo al marcador manual.
+OBS FOX controla OBS Studio desde un panel web local pensado para la cabina de
+un torneo: cabecera con estado de red, **Cabina** a pantalla completa
+(multiview PVW/PGM, deck de escenas, transiciones, salida), **Equipos**,
+**Jugadores**, **Torneo**, **APIs** y **Configuración**. Además sirve overlays
+HTML para Browser Source: previa, pausa, HUD de gameplay con killfeed y alertas,
+mesa de análisis, casters, patrocinadores, pantalla de apertura y draft de
+picks y bans.
 
-## Preparar el proyecto en Windows
+Funciona **100 % en local**: los datos viven en SQLite
+(`backend/data/fox_obs.db`), las credenciales en `backend/.env` y la nube no
+participa.
 
-Se necesitan Python 3.12 o posterior y Node.js con npm. Desde la raíz del proyecto:
+## Funciones destacadas
+
+- **Control real de OBS** (WebSocket 5.x): escenas, escena en programa, emisión,
+  grabación, vista previa por capturas o video MJPEG, atajos de cabina.
+- **Overlays animados en `/scenes/`**: previa, gameplay, pausa, mesa de
+  análisis, casters, análisis pre-game, patrocinadores, presentación de inicio y
+  draft. Todos configurables por URL.
+- **Datos en vivo del cliente de LoL**: Live Client API (`127.0.0.1:2999`),
+  Replay API (repetición instantánea y épica), Riot Developer API (verificación
+  de cuentas, rango y maestría) y la WebSocket del draft local.
+- **Operación de evento**: serie al mejor de N, directorio de jugadores con
+  fotos, equipos con colores, escudos y entrenador, plantillas por rol, footer
+  configurable y escenas base creadas de forma idempotente.
+- **Paneles operativos por URL** (`/paneles/...`) con bajo consumo, pensados
+  para Browser Source a cualquier tamaño.
+- **Calidad**: **120 pruebas** de backend (unittest), 29 archivos de prueba en
+  `backend/tests`, frontend con `oxlint` (0 errores) y build verificado, más
+  scripts de QA visual en `docs/qa/`.
+
+La lista completa y detallada de lo que hace hoy está en
+[`docs/funciones.md`](docs/funciones.md).
+
+## Tecnología
+
+| Capa | Stack |
+|---|---|
+| Backend | Python 3.12, FastAPI, Uvicorn, SQLModel + SQLite, `obsws-python`, `cdtb`, `python-dotenv` |
+| Panel | React 19, TypeScript, Vite, Tailwind CSS 4, Zustand, Radix UI, Lucide, `@fontsource-variable/geist` |
+| Overlays | HTML/CSS/JS ligeros servidos por FastAPI en `/scenes/`, sin build propio |
+| Draft | Fork local de [RCVolus/lol-pick-ban-ui](https://github.com/RCVolus/lol-pick-ban-ui) (MIT) + layout `layout-volu-europe` |
+| Datos | SQLite local, JSON en `backend/data/`, respaldos locales |
+| Herramientas locales | `tools/lol2gltf/` (no versionado) para generar GLB de campeones y grieta |
+
+## Arquitectura en 30 segundos
+
+```text
+┌──────────── Panel (React, :5173) ────────────┐      ┌──── OBS Studio ────┐
+│  Cabina · Equipos · Jugadores · Torneo       │◄────►│ WebSocket 5.x      │
+│  APIs · Configuración · /paneles/...         │      │ escenas + Browser  │
+└──────────────────────┬───────────────────────┘      │ Sources (/scenes)  │
+                       │ fetch /api/*                 └────────────────────┘
+┌──────────────────────▼───────────────────────┐
+│  Backend FastAPI (:8000)                     │
+│  app/main.py · obs.py · lol.py · replay.py   │
+│  analisis.py · riot.py · jugadores.py · …    │
+│  SQLite backend/data/fox_obs.db · .env       │
+└───────┬──────────────────────┬───────────────┘
+        │                      │
+┌───────▼────────┐   ┌─────────▼───────────────┐
+│ Cliente de LoL │   │ Draft (RCVolus, :8999)  │
+│ Live + Replay  │   │ /draft/ proxificado     │
+└────────────────┘   └─────────────────────────┘
+```
+
+## Requisitos
+
+- Windows 10/11, **Python 3.12+**, **Node.js 20+** y npm.
+- **OBS Studio** con servidor WebSocket 5.x activado (Herramientas → Ajustes
+  del servidor WebSocket).
+- Para datos en vivo: cliente de League of Legends en el mismo equipo, en
+  espectador/repetición con `EnableReplayApi=1` (como League Director).
+- Opcional: clave de Riot Developer API (se guarda en `backend/.env` desde la
+  sección **APIs**).
+
+## Puesta en marcha
+
+Desde la raíz del proyecto:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .\backend
-Set-Location frontend
-npm install
-Set-Location ..\integrations\lol-pick-ban-ui\backend
-npm ci
-npm run build
-Set-Location ..\layouts\layout-volu-europe
-npm install
-npm run build
+Set-Location frontend; npm ci; Set-Location ..
+Set-Location integrations\lol-pick-ban-ui\backend; npm ci; npm run build; Set-Location ..\..\..
+Set-Location integrations\lol-pick-ban-ui\layouts\layout-volu-europe; npm install; npm run build; Set-Location ..\..\..\..
 ```
 
-Compile el layout de RCVolus antes de arrancar la API de OBS FOX; FastAPI lo monta en `/draft/` al iniciar.
-
-## Iniciar una sesión
-
-Abra tres terminales desde la raíz del proyecto:
+Compila el layout del draft antes de arrancar la API: FastAPI lo monta en
+`/draft/` al iniciar. Después abre tres terminales:
 
 ```powershell
-# Terminal 1: API OBS FOX
+# Terminal 1 · API OBS FOX (:8000)
 Set-Location backend
 ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
 
-```powershell
-# Terminal 2: panel y Browser Source
+# Terminal 2 · panel (:5173)
 Set-Location frontend
 npm run dev -- --host 127.0.0.1 --port 5173
-```
 
-```powershell
-# Terminal 3: datos de picks y bans desde el cliente local de LoL
+# Terminal 3 · datos de picks y bans del cliente de LoL (:8999)
 Set-Location integrations\lol-pick-ban-ui\backend
 npm start
 ```
 
-Abra `http://127.0.0.1:5173/`. En OBS active **Herramientas → Ajustes del servidor WebSocket**, mantenga la autenticación y escriba su contraseña en el panel. También puede copiar `backend/.env.example` a `backend/.env`, completar `FOX_OBS_PASSWORD` y arrancar Uvicorn desde `backend` con `--env-file .env`. El panel no guarda la contraseña ingresada en SQLite ni en el navegador; debe volver a introducirla al reiniciar la API si no usa variable de entorno.
+Abre `http://127.0.0.1:5173/`. En OBS activa WebSocket con autenticación y
+escribe la contraseña en el panel (o copia `backend/.env.example` a
+`backend/.env` y define `FOX_OBS_PASSWORD`). Para una sesión de producción
+local existe `start-production.ps1` (compila el panel y sirve todo desde
+`http://127.0.0.1:8000/`).
 
-Después, pulse **Crear escena de draft**. La fuente apunta a `http://127.0.0.1:5173/draft/?backend=ws://127.0.0.1:8999`. El backend RCVolus debe ejecutarse en el mismo equipo que el cliente de LoL. Ajuste los nombres reales de los equipos en `integrations/lol-pick-ban-ui/backend/config.json` antes de un evento.
+## Pruebas y calidad
 
-Para probar el overlay con la grabación de muestra del repositorio, sustituya el tercer comando por `npm start -- --data ../recordings/tournament-draft`. Esa grabación **no es una partida en vivo**.
+```powershell
+# Backend: 120 pruebas (unittest)
+Set-Location backend
+..\.venv\Scripts\python.exe -m unittest discover -s tests
 
-## Límites actuales
+# Frontend: lint (oxlint) + build
+Set-Location ..\frontend
+npm run lint
+npm run build
+```
 
-- No hay todavía módulos de jugadores, calendario/torneo ni consultas a Riot. La clave de desarrollo de Riot es temporal y se renueva cada 24 horas según su [portal oficial](https://developer.riotgames.com/docs/portal).
-- La integración RCVolus es una herramienta de desarrollo heredada con dependencias antiguas. Se verificó su compilación y un replay local; necesita pruebas con el cliente real de LoL y OBS antes de operar un evento. No exponga sus servicios a Internet en esta etapa.
-- Cloudflare Tunnel y Tauri siguen pendientes. Las salidas de video, destino de streaming y clave de plataforma se configuran dentro de OBS.
+Los scripts de QA visual (Playwright) y sus evidencias viven en `docs/qa/`;
+las capturas pesadas no se versionan. Notas de QA por función:
+[`docs/qa/WORLDS_HUD.md`](docs/qa/WORLDS_HUD.md),
+[`docs/qa/DRAFT_3D.md`](docs/qa/DRAFT_3D.md),
+[`docs/qa/RIFT_INTRO.md`](docs/qa/RIFT_INTRO.md),
+[`docs/qa/CABINA_REWORK.md`](docs/qa/CABINA_REWORK.md),
+[`docs/qa/TRACKING_PRODUCTION.md`](docs/qa/TRACKING_PRODUCTION.md).
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`docs/README.md`](docs/README.md) | Índice de la documentación |
+| [`docs/funciones.md`](docs/funciones.md) | Lista completa y detallada de funciones |
+| [`docs/desarrollo.md`](docs/desarrollo.md) | Entorno, comandos, pruebas, variables, estructura y problemas frecuentes |
+| [`docs/demo/README.md`](docs/demo/README.md) | Demo del HUD y cómo repetir capturas |
+| [`docs/control-panel/`](docs/control-panel/) | Auditoría UX/UI, especificación de interfaz, plan de producto (diseño) |
+| [`design-system/obs-fox-cabina/MASTER.md`](design-system/obs-fox-cabina/MASTER.md) | Invariantes de diseño de la Cabina |
+| [`AGENTS.md`](AGENTS.md) | Reglas para agentes de IA que trabajen en el repo |
+| [`SECURITY.md`](SECURITY.md) | Política de seguridad y secretos |
+| [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Componentes y marcas de terceros |
+
+## Estructura del repositorio
+
+```text
+├── backend/                 FastAPI + SQLite + integraciones (OBS, LoL, Riot)
+│   ├── app/                 main.py, obs.py, lol.py, replay.py, analisis.py, riot.py,
+│   │   │                    jugadores.py, equipos.py, torneos.py, tracking.py, red.py…
+│   │   ├── scenes/          Overlays HTML/CSS/JS (previa, gameplay, mesa, casters…)
+│   │   │   └── logos/       Escudos SVG de equipos
+│   │   └── media/           (local, ignorado) clips y GLB generados
+│   ├── tests/               120 pruebas unittest
+│   ├── pyproject.toml       fox-obs-backend
+│   ├── .env.example         variables de entorno (sin secretos)
+│   └── data/                (local, ignorado) SQLite, hud.json, respaldos
+├── frontend/                Panel React 19 + TS + Vite + Tailwind 4
+│   └── src/                 App.tsx, components/, features/, lib/, store/
+├── integrations/
+│   └── lol-pick-ban-ui/     Fork de RCVolus (MIT) + layouts/layout-volu-europe
+├── docs/                    funcional, QA, control-panel, demo
+├── design-system/           MASTER.md de Cabina
+├── tools/                   Scripts locales (lol2gltf no se versiona)
+├── start.ps1 · start-production.ps1
+├── AGENTS.md
+└── LICENSE · SECURITY.md · THIRD_PARTY_NOTICES.md
+```
+
+## Límites conocidos
+
+- Requiere Windows para el puente con el cliente de LoL y OBS en el mismo equipo;
+  no está pensado para exponerse a internet.
+- El draft depende de la integración heredada de RCVolus (dependencias antiguas);
+  su build está verificado, pero conviene probarla con el cliente real antes de
+  un evento.
+- La Live Client API no expone oro real: el HUD usa el **valor de objetos**.
+- Los clips de video de las escenas (`backend/app/scenes/media/`) y los GLB de
+  campeones/grieta se generan localmente con `tools/lol2gltf` y no se versionan.
+- Cloudflare Tunnel y un empaquetado Tauri están pendientes.
+
+## Licencia
+
+**Uso con permiso — todos los derechos reservados.** Ver [`LICENSE`](LICENSE).
+El código se publica únicamente para consulta y evaluación de portafolio;
+cualquier uso (comercial, institucional, interno o en producción), copia,
+modificación o distribución requiere autorización previa y por escrito del
+autor. Los componentes de terceros (por ejemplo `integrations/lol-pick-ban-ui`,
+MIT) conservan sus propias licencias; ver [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
