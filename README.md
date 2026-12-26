@@ -1,11 +1,11 @@
-# OBS FOX
+# Gestor de transmisiones de League of Legends · OBS FOX
 
-**Panel local para operar transmisiones de torneos de League of Legends con OBS
-Studio como motor de video.** Backend FastAPI + panel React + overlays y
-escenas para Browser Source, con integración al cliente de LoL (Live Client
+**Programa para gestionar transmisiones de ligas y torneos de League of Legends
+con OBS Studio como motor de video.** Backend FastAPI + panel React + overlays
+y escenas para Browser Source, con integración al cliente de LoL (Live Client
 API, Replay API) y a la WebSocket de OBS.
 
-**Repositorio:** `EmyFox/sistema-fox-obs` · **Stack:** Python 3.12 + FastAPI + SQLite · React 19 + TypeScript + Vite · OBS WebSocket 5.x · **Licencia:** uso con permiso (ver [`LICENSE`](LICENSE))
+**Repositorio:** `EmyFox/gestor-transmisiones-lol` · **Stack:** Python 3.12 + FastAPI + SQLite · React 19 + TypeScript + Vite · OBS WebSocket 5.x · **Licencia:** uso con permiso (ver [`LICENSE`](LICENSE))
 
 > Proyecto no afiliado a Riot Games. League of Legends es marca de Riot Games.
 > Ver [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
